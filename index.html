@@ -1747,6 +1747,7 @@
         <a href="#/reporting" class="lien-dash-magasins" style="display:none">Analyse CA, marge &amp; saisons</a>
         <a href="#/hebdo" id="lien-hebdo" style="display:none">Reporting hebdo (direction)</a>
         <a href="#/valeur-stock" id="lien-valeur-stock" style="display:none">Valeur du stock</a>
+        <a href="#/affilie" id="lien-affilies-dash" style="display:none">Affiliés</a>
       </div>
     </div>
     <a href="#/affilie" id="lien-affilie" style="display:none">AFFILIÉ</a>
@@ -13650,8 +13651,12 @@ const affMag = () => AFF.magasins.find(m => m.code === AFF.magasin) || AFF.magas
 async function activerLienAffilie() {
   try {
     AFF.magasins = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }) || [];
-    const lien = document.getElementById("lien-affilie");
-    if (lien && AFF.magasins.length) { lien.style.display = ""; lien.textContent = estAdmin ? "AFFILIÉS" : "AFFILIÉ"; }
+    if (!AFF.magasins.length) return;
+    // un admin le trouve dans le menu DASHBOARD ; l'affilié garde un lien direct dans la barre
+    if (estAdmin) {
+      document.getElementById("lien-affilies-dash").style.display = "";
+      document.getElementById("lien-dashboard").style.display = "";
+    } else document.getElementById("lien-affilie").style.display = "";
   } catch (e) { /* pas d'espace affilié pour ce compte */ }
 }
 
