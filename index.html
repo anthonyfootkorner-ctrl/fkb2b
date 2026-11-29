@@ -13706,7 +13706,7 @@ function affFiltres() {
   const { du, au } = affDates(), auj = affIso(new Date());
   z.innerHTML = `
     ${AFF.magasins.length > 1 ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin :</span>
-      ${AFF.magasins.map(m => `<button class="puce-claire dash-chip${AFF.magasin === m.code ? " on" : ""}" onclick="affChoisir('${echapperHTML(m.code)}')">${echapperHTML(m.nom || m.code)}</button>`).join("")}</div>`
+      ${AFF.magasins.map((m, i) => `<button class="puce-claire dash-chip${AFF.magasin === m.code ? " on" : ""}" onclick="affChoisir(${i})">${echapperHTML(m.nom || m.code)}</button>`).join("")}</div>`
       : `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin : <b>${echapperHTML(affMag().nom || affMag().code)}</b> · affilié depuis le ${affJour(affMag().depuis)}</span></div>`}
     ${AFF.onglet === "versements" ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Période :</span>
       ${AFF_PERIODES.map(([c, l]) => `<button class="puce-claire dash-chip${AFF.periode === c ? " on" : ""}" onclick="affPeriode('${c}')">${l}</button>`).join("")}
@@ -13715,7 +13715,7 @@ function affFiltres() {
       <button class="puce-claire" onclick="affCharger()">↻ Actualiser</button>
       <button class="puce-claire forte" onclick="affExporter()">Exporter en Excel</button></div>` : ""}`;
 }
-function affChoisir(code) { AFF.magasin = code; AFF.releve = null; affFiltres(); affCharger(); }
+function affChoisir(rang) { const m = AFF.magasins[rang]; if (!m) return; AFF.magasin = m.code; AFF.releve = null; affFiltres(); affCharger(); }
 function affPeriode(p) { AFF.periode = p; affFiltres(); affCharger(); }
 function affDatesPerso() {
   const du = document.getElementById("aff-du")?.value, au = document.getElementById("aff-au")?.value;
@@ -13966,7 +13966,8 @@ async function affOuvrirReleve(id, message) {
         <tr><td>TVA ${tva} %</td><td></td><td></td><td></td><td class="num">${affEur(r.tva)}</td></tr>
         <tr><td><b>Total TTC</b></td><td></td><td></td><td></td><td class="num"><b>${affEur(r.du_ttc)}</b></td></tr>
       </tbody></table></div>
-      <div class="dash-ligne" style="margin-top:12px"><button class="puce-claire forte" onclick="affExporterReleve()">Exporter en Excel</button></div></div>
+      <div class="dash-ligne" style="margin-top:12px"><button class="puce-claire forte" onclick="affExporterReleve()">Exporter en Excel</button>
+        ${estAdmin ? `<button class="puce-claire" onclick="affFichierFastmag(${Number(r.id)})">Fichier d'import Fastmag (commande)</button>` : ""}</div></div>
     ${estAdmin ? `<div class="pil-carte"><h2>Suivi</h2>
       <div class="dash-ligne"><label class="compte-produits" style="margin:0">État <select id="aff-r-statut">${Object.entries(AFF_STATUTS).map(([c, l]) => `<option value="${c}"${r.statut === c ? " selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="compte-produits" style="margin:0">N° de facture <input type="text" id="aff-r-numero" value="${echapperHTML(r.numero_facture || "")}" maxlength="40"></label>
@@ -13980,6 +13981,36 @@ async function affEnregistrerReleve(id) {
   try { await api("/rest/v1/rpc/affil_releve_maj", { corps: { p_id: id, p_statut: v("aff-r-statut"), p_numero_facture: v("aff-r-numero"), p_facture_le: v("aff-r-facture"), p_regle_le: v("aff-r-regle") } });
     await affOuvrirReleve(id, "Suivi enregistré."); }
   catch (e) { await affOuvrirReleve(id, "Enregistrement impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); }
+}
+// Le fichier que Fastmag importe pour créer la commande à facturer : même format que les commandes B2B du portail
+// (26 colonnes, tabulations, ISO-8859-1). Une ligne par référence, taille et prix unitaire HT : un produit vendu
+// à deux prix dans la semaine donne deux lignes. Les retours nets ne peuvent pas y figurer (quantité négative).
+async function affFichierFastmag(id) {
+  let f;
+  try { f = await api("/rest/v1/rpc/affil_releve_fichier", { corps: { p_id: id } }); }
+  catch (e) { await affOuvrirReleve(id, "Fichier non généré : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); return; }
+  const L = f.lignes || [], R = f.retours || [];
+  if (!L.length) { await affOuvrirReleve(id, "Aucune ligne à facturer dans ce relevé."); return; }
+  if (!f.client) { await affOuvrirReleve(id, "Le magasin n'a pas de numéro de client Fastmag : fichier non généré."); return; }
+  const auj = new Date(), p2 = n => String(n).padStart(2, "0"), date = `${p2(auj.getDate())}/${p2(auj.getMonth() + 1)}/${auj.getFullYear()}`;
+  const sem = String(f.semaine_du).replace(/-/g, ""), numero = `AFF${sem}-${f.client}`, refSemaine = `AFF${sem.slice(6)}${sem.slice(4, 6)}${sem.slice(0, 4)}`;
+  const propre = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
+  const entete = ["Numéro de commande", "Date", "CLIENT", "Commande", "escompte", "filler", "port", "frais postaux", "adlivraison", "devise", "date de liv sou", "date de liv prev",
+    "Référence PRECO FW15", "filler", "BarCode", "COULEUR", "Taille", "DESIGNATION", "QUANTITE", "PU", "remise", "total HT", "TOTAL TAXES", "taux devises", "filler", "filler"];
+  const lignes = [entete.join("\t")].concat(L.map(l => [numero, date, f.client, "COMMANDE", "0", "", "0", "0", "LIVRAISON", "EUR", date, date, refSemaine, "",
+    propre(l.reference), propre(l.couleur), propre(l.taille), propre(l.designation), l.quantite, Number(l.pu).toFixed(2), "0", "0", "0", "1", "", ""].join("\t")));
+  const texte = lignes.join("\r\n") + "\r\n", octets = new Uint8Array(texte.length);
+  for (let i = 0; i < texte.length; i++) { const c = texte.charCodeAt(i); octets[i] = c <= 0xFF ? c : 0x3F; }
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(new Blob([octets], { type: "text/plain;charset=iso-8859-1" }));
+  lien.download = `IMPORT_FASTMAG_AFFILIE_${f.magasin}_${sem}.txt`;
+  lien.click();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 2000);
+  const ecart = Math.round((Number(f.total_fichier_ht) + Number(f.total_retours_ht) - Number(f.total_releve_ht)) * 100) / 100;
+  await affOuvrirReleve(id, `<b>Fichier généré : ${L.length} ligne${L.length > 1 ? "s" : ""}, ${affEur(f.total_fichier_ht)} HT</b>, commande ${echapperHTML(numero)} pour le client Fastmag ${echapperHTML(f.client)}.
+    ${R.length ? `<br><b style="color:var(--pil-rouge)">${R.length} retour${R.length > 1 ? "s" : ""} pour ${affEur(f.total_retours_ht)} HT ne sont pas dans le fichier</b> (une commande ne prend pas de quantité négative) : à passer en avoir dans Fastmag.
+      ${R.map(x => `${echapperHTML(x.reference)}${x.taille ? " " + echapperHTML(x.taille) : ""} × ${x.quantite} à ${affEur(x.pu)}`).join(" · ")}.` : ""}
+    <br>Fichier ${affEur(f.total_fichier_ht)}${R.length ? ` ${affEur(f.total_retours_ht)} de retours` : ""} = relevé ${affEur(f.total_releve_ht)} HT${ecart ? ` — <b style="color:var(--pil-rouge)">écart de ${affEur(ecart)} : ne pas importer, me prévenir</b>` : " : les totaux concordent"}.`);
 }
 function affExporterReleve() {
   const r = AFF.releveDonnees;
