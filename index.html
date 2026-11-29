@@ -13697,7 +13697,7 @@ async function rendreAffilie() {
 }
 function affOnglets() {
   const z = document.getElementById("aff-onglets");
-  if (z) z.innerHTML = AFF_ONGLETS.map(([c, l]) => `<a href="javascript:void 0" class="${AFF.onglet === c ? "on" : ""}" onclick="affOnglet('${c}')">${l}</a>`).join("");
+  if (z) z.innerHTML = AFF_ONGLETS.concat(estAdmin ? [["decisions", "Décisions remises"]] : []).map(([c, l]) => `<a href="javascript:void 0" class="${AFF.onglet === c ? "on" : ""}" onclick="affOnglet('${c}')">${l}</a>`).join("");
 }
 function affOnglet(c) { AFF.onglet = c; AFF.releve = null; affOnglets(); affFiltres(); affCharger(); }
 function affFiltres() {
@@ -13715,7 +13715,7 @@ function affFiltres() {
       <button class="puce-claire" onclick="affCharger()">↻ Actualiser</button>
       <button class="puce-claire forte" onclick="affExporter()">Exporter en Excel</button></div>` : ""}`;
 }
-function affChoisir(rang) { const m = AFF.magasins[rang]; if (!m) return; AFF.magasin = m.code; AFF.releve = null; affFiltres(); affCharger(); }
+function affChoisir(rang) { const m = AFF.magasins[rang]; if (!m) return; AFF.magasin = m.code; AFF.releve = null; AFF.dec = null; affFiltres(); affCharger(); }
 function affPeriode(p) { AFF.periode = p; affFiltres(); affCharger(); }
 function affDatesPerso() {
   const du = document.getElementById("aff-du")?.value, au = document.getElementById("aff-au")?.value;
@@ -13725,6 +13725,7 @@ function affDatesPerso() {
 const affErreur = e => `<div class="pil-vide">Chargement impossible : ${echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))}</div>`;
 function affCharger() {
   if (AFF.onglet === "promos") return affChargerPromos();
+  if (AFF.onglet === "decisions" && estAdmin) return affChargerDecisions();
   if (AFF.onglet === "releves") return AFF.releve ? affOuvrirReleve(AFF.releve) : affChargerReleves();
   return affChargerVersements();
 }
@@ -13907,6 +13908,190 @@ async function affSupprimerPromo(id, bouton) {
   if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = "Confirmer"; return; }
   try { await api("/rest/v1/rpc/affil_promo_supprimer", { corps: { p_id: id } }); await affChargerPromos(); }
   catch (e) { affDessinerPromos("Suppression impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); }
+}
+
+/* ----- Décisions remises (admins) : le stock du magasin, référence par référence, face au réseau -----
+   ROS = pièces vendues par semaine et par magasin qui porte la référence (stock ou vente sur la période).
+   Couverture = stock ÷ ventes par semaine. La remise posée ici devient une promo autorisée du magasin. */
+const AFF_DEC_JOURS = [[14, "2 semaines"], [28, "4 semaines"], [56, "8 semaines"], [91, "13 semaines"]];
+const AFF_DEC_RAPIDES = [["sansvente", "Sans vente ici"], ["couv12", "Couverture > 12 sem."], ["dormant", "Dormant partout"], ["ailleurs", "Lent ici, tourne en succ."], ["enpromo", "Déjà en remise"], ["sanspromo", "Sans remise"], ["perte", "Remise à perte"]];
+const AFF_DEC_LECTURES = { dormant: "Dormant partout", ailleurs: "Lent ici, tourne en succ.", bien: "Tourne bien", suivre: "À surveiller" };
+function affDecEtat() {
+  if (!AFF.dec) {
+    const m = affMag(), auj = affIso(new Date()), du = m && m.depuis > auj ? m.depuis : auj, f = new Date(du + "T12:00:00"); f.setDate(f.getDate() + 13);
+    AFF.dec = { donnees: null, jours: 28, rayon: null, saison: "", famille: "", marque: "", rapide: null, q: "", tri: "stock_mag", sens: -1, coches: new Set(), voirTout: false, pct: 20, du, au: affIso(f), message: "" };
+  }
+  return AFF.dec;
+}
+async function affChargerDecisions(garder) {
+  const corps = document.getElementById("aff-corps"), D = affDecEtat();
+  if (!corps) return;
+  const jeton = ++AFF.chargement;
+  if (!garder) corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
+  let d;
+  try { d = await api("/rest/v1/rpc/affil_decisions", { corps: { p_magasin: AFF.magasin, p_jours: D.jours } }); }
+  catch (e) { if (jeton === AFF.chargement) corps.innerHTML = affErreur(e); return; }
+  if (jeton !== AFF.chargement) return;
+  const sem = d.jours / 7, taux = Number(d.magasin.taux), tva = Number(d.magasin.tva), auj = affIso(new Date());
+  const couv = (stock, v) => !stock ? null : v > 0 ? stock / (v / sem) : Infinity;
+  (d.lignes || []).forEach((l, i) => {
+    l.i = i; l.base = l.base == null ? null : Number(l.base); l.cout = l.cout == null ? null : Number(l.cout);
+    l.ros_mag = l.v_mag / sem;
+    l.ros_succ = l.succ_porteuses ? l.v_succ / sem / l.succ_porteuses : null;
+    l.ros_reseau = l.mags_porteurs ? l.v_reseau / sem / l.mags_porteurs : null;
+    l.couv_mag = couv(l.stock_mag, l.v_mag); l.couv_succ = couv(l.stock_succ, l.v_succ); l.couv_reseau = couv(l.stock_reseau, l.v_reseau);
+    l.promo_pct = l.promo_prix != null && l.base ? Math.round(100 * (1 - Number(l.promo_prix) / l.base)) : null;
+    l.promo_en_cours = l.promo_prix != null && l.promo_du <= auj;
+    // remise la plus forte avant que Footkorner vende sous son prix d'achat
+    l.remise_max = l.cout != null && l.base ? Math.floor(100 * (1 - l.cout * (1 + tva / 100) / (taux * l.base))) : null;
+    l.promo_perte = l.promo_pct != null && l.remise_max != null && l.promo_pct > l.remise_max;
+    l.lecture = l.couv_reseau === Infinity || l.couv_reseau > 26 ? "dormant"
+      : l.couv_mag > 12 && l.couv_succ != null && l.couv_succ <= 8 ? "ailleurs" : l.couv_mag <= 8 ? "bien" : "suivre";
+    l.cherche = [l.reference, l.designation, l.marque].join(" ").toLowerCase();
+  });
+  D.donnees = d;
+  D.coches = new Set([...D.coches].filter(ref => d.lignes.some(l => l.reference === ref)));
+  affDessinerDecisions();
+}
+function affDecFiltrees() {
+  const D = affDecEtat(), q = D.q.trim().toLowerCase();
+  const L = (D.donnees?.lignes || []).filter(l => (!D.rayon || (l.rayon || "") === D.rayon) && (!D.saison || (l.saison || "") === D.saison)
+    && (!D.famille || (l.famille || "") === D.famille) && (!D.marque || (l.marque || "") === D.marque) && (!q || l.cherche.includes(q))
+    && (!D.rapide || (D.rapide === "sansvente" ? l.v_mag <= 0 : D.rapide === "couv12" ? l.couv_mag > 12 : D.rapide === "enpromo" ? l.promo_prix != null
+      : D.rapide === "sanspromo" ? l.promo_prix == null : D.rapide === "perte" ? l.promo_perte : l.lecture === D.rapide)));
+  const val = l => { const v = l[D.tri]; return v == null ? -Infinity : typeof v === "string" ? v.toLowerCase() : v; };
+  return L.sort((a, b) => { const x = val(a), y = val(b); return (x < y ? -1 : x > y ? 1 : a.reference < b.reference ? -1 : 1) * (x === y ? 1 : D.sens); });
+}
+const affDecSem = c => c == null ? "—" : c === Infinity ? `<span style="color:var(--pil-rouge)" title="aucune vente sur la période">aucune vente</span>`
+  : `<span style="${c > 26 ? "color:var(--pil-rouge);font-weight:600" : c > 12 ? "font-weight:600" : ""}">${c < 10 ? c.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : Math.round(c)} sem.</span>`;
+const affDecRos = r => r == null ? "—" : r.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+function affDessinerDecisions() {
+  const corps = document.getElementById("aff-corps"), D = affDecEtat(), d = D.donnees;
+  if (!corps || !d) return;
+  const L = d.lignes || [];
+  if (!L.length) { corps.innerHTML = `<div class="pil-carte"><h2>Aucun stock connu pour ce magasin</h2><div class="pil-aide">Le stock des magasins est relevé chaque matin vers 7 h 45.</div></div>`; return; }
+  const somme = (T, f) => T.reduce((s, l) => s + (f(l) || 0), 0), pieces = somme(L, l => l.stock_mag), ventes = somme(L, l => l.v_mag), sem = d.jours / 7;
+  const compte = cle => { const m = new Map(); L.forEach(l => m.set(l[cle] || "", (m.get(l[cle] || "") || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
+  const liste = (cle, id, lib) => `<select id="${id}" onchange="affDecFiltre('${cle}', this.value)" style="padding:6px 8px;border-radius:8px;border:1px solid var(--pil-trait);background:var(--pil-surface);color:var(--pil-encre)">
+    <option value="">${lib}</option>${compte(cle).map(([v, n]) => `<option value="${echapperHTML(v)}"${D[cle] === v && v ? " selected" : ""}>${echapperHTML(v || "(vide)")} · ${n}</option>`).join("")}</select>`;
+  const carte = (val, lib, note, cle) => `<div class="pil-kpi${cle ? " cle" : ""}"><div class="val">${val}</div><div class="lib">${lib}</div><div class="note">${note}</div></div>`;
+  const dormant = L.filter(l => l.lecture === "dormant"), sansVente = L.filter(l => l.v_mag <= 0), enPromo = L.filter(l => l.promo_prix != null);
+  corps.innerHTML = `
+    <div class="pil-kpis">
+      ${carte(pilNb(L.length), "Références en stock", `<b>${pilNb(pieces)}</b> pièces · ${affEur(somme(L, l => l.stock_mag * l.base))} au prix de base TTC`)}
+      ${carte(ventes > 0 ? affDecSem(pieces / (ventes / sem)) : "—", "Couverture du magasin", `${pilNb(ventes)} pièces vendues en ${d.jours} jours`, true)}
+      ${carte(pilNb(sansVente.length), "Références sans vente ici", `<b>${pilNb(somme(sansVente, l => l.stock_mag))}</b> pièces, soit ${affPct(somme(sansVente, l => l.stock_mag), pieces)} du stock`)}
+      ${carte(pilNb(dormant.length), "Dormantes partout", `<b>${pilNb(somme(dormant, l => l.stock_mag))}</b> pièces : plus de 26 semaines de stock dans le réseau`)}
+      ${carte(pilNb(enPromo.length), "Déjà en remise", enPromo.some(l => l.promo_perte) ? `<b style="color:var(--pil-rouge)">${enPromo.filter(l => l.promo_perte).length} à perte pour Footkorner</b>` : "en cours ou à venir")}
+    </div>
+    <div class="pil-carte">
+      <h2>Filtres</h2>
+      <div class="pil-aide">Ventes du ${affJour(d.du)} au ${affJour(d.au)}. Stock relevé le ${d.stock_maj ? new Date(d.stock_maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "—"}.
+        ROS : pièces vendues par semaine et par magasin qui a le produit. Couverture : semaines de stock au rythme actuel.</div>
+      <div class="dash-ligne"><span class="compte-produits" style="margin:0">Ventes sur :</span>
+        ${AFF_DEC_JOURS.map(([j, l]) => `<button class="puce-claire dash-chip${D.jours === j ? " on" : ""}" onclick="affDecJours(${j})">${l}</button>`).join("")}</div>
+      <div class="dash-ligne"><span class="compte-produits" style="margin:0">Rayon :</span>
+        <button class="puce-claire dash-chip${!D.rayon ? " on" : ""}" onclick="affDecFiltre('rayon', '')">Tous</button>
+        ${compte("rayon").filter(([v]) => v).slice(0, 9).map(([v, n]) => `<button class="puce-claire dash-chip${D.rayon === v ? " on" : ""}" data-v="${echapperHTML(v)}" onclick="affDecFiltre('rayon', this.dataset.v)">${echapperHTML(v)} · ${n}</button>`).join("")}</div>
+      <div class="dash-ligne">${liste("saison", "aff-dec-saison", "Toutes les saisons")} ${liste("famille", "aff-dec-famille", "Toutes les familles")} ${liste("marque", "aff-dec-marque", "Toutes les marques")}
+        <input type="search" id="aff-dec-q" placeholder="Référence, désignation…" value="${echapperHTML(D.q)}" oninput="affDecChercher(this.value)" style="padding:6px 10px;border-radius:8px;border:1px solid var(--pil-trait);background:var(--pil-surface);color:var(--pil-encre);min-width:200px"></div>
+      <div class="dash-ligne"><span class="compte-produits" style="margin:0">Raccourcis :</span>
+        ${AFF_DEC_RAPIDES.map(([c, l]) => `<button class="puce-claire dash-chip${D.rapide === c ? " on" : ""}" onclick="affDecFiltre('rapide', '${c}')">${l}</button>`).join("")}</div>
+    </div>
+    <div class="pil-carte forte" id="aff-dec-barre" style="position:sticky;top:8px;z-index:5"></div>
+    <div class="pil-carte" id="aff-dec-table"></div>`;
+  affDecBarre(); affDecTable();
+}
+function affDecJours(j) { affDecEtat().jours = j; affChargerDecisions(); }
+function affDecFiltre(cle, v) { const D = affDecEtat(); D[cle] = cle === "rapide" && D.rapide === v ? null : (v || (cle === "rayon" || cle === "rapide" ? null : "")); D.voirTout = false; affDessinerDecisions(); }
+function affDecChercher(v) { const D = affDecEtat(); D.q = v; D.voirTout = false; affDecTable(); }
+function affDecTri(col) { const D = affDecEtat(); if (D.tri === col) D.sens = -D.sens; else { D.tri = col; D.sens = -1; } affDecTable(); }
+function affDecCocher(i, on) { const D = affDecEtat(), l = D.donnees.lignes[i]; if (!l) return; on ? D.coches.add(l.reference) : D.coches.delete(l.reference); affDecBarre(); }
+function affDecToutCocher(on) { const D = affDecEtat(); affDecFiltrees().forEach(l => on ? D.coches.add(l.reference) : D.coches.delete(l.reference)); affDecBarre(); affDecTable(); }
+function affDecPct(v) { const D = affDecEtat(), n = Math.round(Number(String(v).replace(",", "."))); if (n >= 1 && n <= 90) D.pct = n; affDecBarre(); }
+function affDecDates() { const D = affDecEtat(); D.du = document.getElementById("aff-dec-du")?.value || D.du; D.au = document.getElementById("aff-dec-au")?.value || D.au; affDecBarre(); }
+function affDecBarre() {
+  const z = document.getElementById("aff-dec-barre"), D = affDecEtat(), d = D.donnees;
+  if (!z || !d) return;
+  const S = d.lignes.filter(l => D.coches.has(l.reference)), taux = Number(d.magasin.taux), tva = Number(d.magasin.tva), auj = affIso(new Date());
+  const pieces = S.reduce((s, l) => s + l.stock_mag, 0), connus = S.filter(l => l.cout != null && l.base), perte = connus.filter(l => D.pct > l.remise_max);
+  const marge = connus.reduce((s, l) => s + l.stock_mag * (l.base * (1 - D.pct / 100) * taux / (1 + tva / 100) - l.cout), 0);
+  const champ = "padding:5px 8px;border-radius:8px;border:1px solid var(--pil-trait);background:var(--pil-surface);color:var(--pil-encre)";
+  z.innerHTML = `<h2>${S.length ? `${pilNb(S.length)} produit${S.length > 1 ? "s cochés" : " coché"} · ${pilNb(pieces)} pièces` : "Poser une remise"}</h2>
+    ${D.message ? `<div class="pil-aide"><b>${D.message}</b></div>` : ""}
+    <div class="dash-ligne" style="align-items:center"><span class="compte-produits" style="margin:0">Remise :</span>
+      ${[10, 20, 30, 40, 50].map(p => `<button class="puce-claire dash-chip${D.pct === p ? " on" : ""}" onclick="affDecPct(${p})">−${p} %</button>`).join("")}
+      <input type="number" min="1" max="90" value="${D.pct}" onchange="affDecPct(this.value)" style="${champ};width:70px" aria-label="Remise en pourcentage"> %
+      <span class="compte-produits" style="margin:0 0 0 10px">du</span> <input type="date" id="aff-dec-du" value="${D.du}" min="${auj}" onchange="affDecDates()" style="${champ}">
+      <span class="compte-produits" style="margin:0">au</span> <input type="date" id="aff-dec-au" value="${D.au}" min="${auj}" onchange="affDecDates()" style="${champ}">
+      <button class="puce-claire forte" id="aff-dec-poser" onclick="affDecPoser(this)" ${S.length ? "" : "disabled style=\"opacity:.45\""}>Poser la remise</button>
+      <button class="puce-claire" onclick="affDecRetirer(this)" ${S.some(l => l.promo_prix != null && !l.promo_pour_tous) ? "" : "disabled style=\"opacity:.45\""}>Retirer la remise</button>
+      ${S.length ? `<button class="puce-claire" onclick="affDecEtat().coches.clear(); affDecBarre(); affDecTable()">Tout décocher</button>` : ""}</div>
+    <div class="pil-aide" style="margin:8px 0 0">${S.length ? `À −${D.pct} %, sur ce stock : marge Footkorner de <b>${affEur(marge)}</b> HT si tout se vend à ce prix${connus.length < S.length ? ` (${S.length - connus.length} produit(s) sans prix d'achat, non comptés)` : ""}.
+        ${perte.length ? `<b style="color:var(--pil-rouge)">${perte.length} produit${perte.length > 1 ? "s passent" : " passe"} sous le prix d'achat de Footkorner.</b>` : "Aucun produit ne passe sous le prix d'achat."}`
+      : "Cochez des produits dans le tableau, choisissez la remise et les dates. La remise devient une promo autorisée de ce magasin : le versement se calcule alors sur le prix remisé."}</div>`;
+}
+function affDecTable() {
+  const z = document.getElementById("aff-dec-table"), D = affDecEtat(), d = D.donnees;
+  if (!z || !d) return;
+  const L = affDecFiltrees(), vues = D.voirTout ? L : L.slice(0, 150), tous = L.length > 0 && L.every(l => D.coches.has(l.reference));
+  const th = (col, lib, num, titre) => `<th class="${num ? "num" : ""}" style="cursor:pointer" title="${titre || "Trier"}" onclick="affDecTri('${col}')">${lib}${D.tri === col ? (D.sens < 0 ? " ↓" : " ↑") : ""}</th>`;
+  z.innerHTML = `<h2>Stock du magasin${L.length !== d.lignes.length ? ` · ${pilNb(L.length)} sur ${pilNb(d.lignes.length)} références` : ` · ${pilNb(L.length)} références`}</h2>
+    <div class="pil-aide">${pilNb(L.reduce((s, l) => s + l.stock_mag, 0))} pièces. Cliquez un titre de colonne pour trier. « Remise max » est la plus forte remise avant que Footkorner vende sous son prix d'achat.
+      <a href="javascript:void 0" onclick="affDecExporter()" style="color:var(--pil-accent)">Exporter en Excel</a></div>
+    ${L.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr>
+      <th><input type="checkbox" ${tous ? "checked" : ""} onchange="affDecToutCocher(this.checked)" title="Cocher toutes les références affichées par les filtres" aria-label="Tout cocher"></th>
+      ${th("reference", "Produit")}${th("base", "Prix de base", 1)}${th("stock_mag", "Stock", 1)}${th("v_mag", "Ventes", 1)}${th("ros_mag", "ROS", 1)}${th("couv_mag", "Couv. magasin", 1)}
+      ${th("stock_succ", "Stock succ.", 1)}${th("ros_succ", "ROS succ.", 1, "Pièces par semaine et par succursale qui a le produit")}${th("couv_succ", "Couv. succ.", 1)}
+      ${th("stock_reseau", "Stock réseau", 1, "Toutes les boutiques, succursales et franchises")}${th("couv_reseau", "Couv. réseau", 1)}${th("stock_central", "Dépôt", 1)}
+      ${th("lecture", "Lecture")}${th("promo_pct", "Remise", 1)}${th("remise_max", "Remise max", 1)}</tr></thead><tbody>
+      ${vues.map(l => `<tr class="${l.promo_perte ? "ko" : ""}">
+        <td><input type="checkbox" ${D.coches.has(l.reference) ? "checked" : ""} onchange="affDecCocher(${l.i}, this.checked)" aria-label="Cocher ${echapperHTML(l.reference)}"></td>
+        <td><b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}${l.saison ? " · " + echapperHTML(l.saison) : ""}${l.famille ? " · " + echapperHTML(l.famille) : ""}</span></td>
+        <td class="num">${l.base == null ? "—" : affEur(l.base)}</td><td class="num"><b>${pilNb(l.stock_mag)}</b></td><td class="num">${pilNb(l.v_mag)}</td><td class="num">${affDecRos(l.ros_mag)}</td><td class="num">${affDecSem(l.couv_mag)}</td>
+        <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${affDecRos(l.ros_succ)}</td><td class="num">${affDecSem(l.couv_succ)}</td>
+        <td class="num">${pilNb(l.stock_reseau)}</td><td class="num">${affDecSem(l.couv_reseau)}</td><td class="num">${l.stock_central ? pilNb(l.stock_central) : "—"}</td>
+        <td>${AFF_DEC_LECTURES[l.lecture]}</td>
+        <td class="num">${l.promo_pct == null ? "—" : `<b>−${l.promo_pct} %</b><br><span style="color:var(--pil-doux)">${l.promo_en_cours ? "jusqu'au " + affJour(l.promo_au) : "dès le " + affJour(l.promo_du)}${l.promo_pour_tous ? " · tous" : ""}</span>`}</td>
+        <td class="num">${l.remise_max == null ? "—" : l.remise_max <= 0 ? "aucune" : "−" + l.remise_max + " %"}</td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="pil-vide">Aucune référence ne correspond à ces filtres.</div>`}
+    ${L.length > vues.length ? `<div style="margin-top:10px"><button class="puce-claire" onclick="affDecEtat().voirTout = true; affDecTable()">Voir les ${pilNb(L.length)} références</button></div>` : ""}`;
+}
+async function affDecPoser(bouton) {
+  const D = affDecEtat(), d = D.donnees, S = d.lignes.filter(l => D.coches.has(l.reference));
+  if (!S.length) return;
+  if (!D.du || !D.au || D.au < D.du) { D.message = "Les dates ne sont pas valables."; affDecBarre(); return; }
+  const perte = S.filter(l => l.remise_max != null && D.pct > l.remise_max).length;
+  if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = `Confirmer −${D.pct} % sur ${S.length} produit${S.length > 1 ? "s" : ""}${perte ? ` (${perte} à perte)` : ""}`; return; }
+  bouton.disabled = true; bouton.textContent = "Enregistrement…";
+  try {
+    const r = await api("/rest/v1/rpc/affil_promos_poser", { corps: { p_magasin: AFF.magasin, p_refs: S.map(l => l.reference), p_remise_pct: D.pct, p_du: D.du, p_au: D.au, p_note: "Décision remises" } });
+    const rej = r.rejets || [];
+    D.message = `Remise de −${D.pct} % posée sur ${r.posees} produit${r.posees > 1 ? "s" : ""}, du ${affJour(D.du)} au ${affJour(D.au)}.${r.a_perte ? ` ${r.a_perte} sous le prix d'achat de Footkorner.` : ""}${rej.length ? ` ${rej.length} refusé(s) : ` + rej.slice(0, 8).map(x => echapperHTML(x.reference)).join(", ") : ""}`;
+    D.coches.clear(); AFF.promos = null;
+    await affChargerDecisions(true);
+  } catch (e) { D.message = "Enregistrement impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200)); affDecBarre(); }
+}
+async function affDecRetirer(bouton) {
+  const D = affDecEtat(), S = D.donnees.lignes.filter(l => D.coches.has(l.reference) && l.promo_prix != null && !l.promo_pour_tous);
+  if (!S.length) return;
+  if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = `Confirmer le retrait sur ${S.length} produit${S.length > 1 ? "s" : ""}`; return; }
+  bouton.disabled = true;
+  try {
+    const r = await api("/rest/v1/rpc/affil_promos_retirer", { corps: { p_magasin: AFF.magasin, p_refs: S.map(l => l.reference) } });
+    D.message = `${r.supprimees} remise(s) supprimée(s)${r.arretees ? `, ${r.arretees} arrêtée(s) ce soir (les ventes d'aujourd'hui restent calculées dessus)` : ""}.`;
+    D.coches.clear(); AFF.promos = null;
+    await affChargerDecisions(true);
+  } catch (e) { D.message = "Retrait impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200)); affDecBarre(); }
+}
+function affDecExporter() {
+  const D = affDecEtat(), d = D.donnees, L = affDecFiltrees(), n = v => v == null ? "" : v === Infinity ? "aucune vente" : Math.round(v * 100) / 100;
+  telechargerXlsx(`DECISIONS_REMISES_${d.magasin.code}_${affIso(new Date()).replace(/-/g, "")}.xlsx`, [{ nom: "Stock", gras: [1], figer: 1,
+    largeurs: [18, 16, 34, 14, 12, 16, 12, 8, 8, 8, 12, 10, 10, 12, 10, 12, 8, 24, 10, 12, 12, 12, 12],
+    lignes: [["Référence", "Marque", "Désignation", "Rayon", "Saison", "Famille", "Prix de base TTC", "Stock", `Ventes ${d.jours} j`, "ROS", "Couv. magasin (sem.)", "Stock succ.", "ROS succ.", "Couv. succ. (sem.)",
+      "Stock réseau", "Couv. réseau (sem.)", "Dépôt", "Lecture", "Remise %", "Remise du", "Remise au", "Remise max %", "Prix d'achat"],
+      ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.rayon || "", l.saison || "", l.famille || "", l.base ?? "", l.stock_mag, l.v_mag, n(l.ros_mag), n(l.couv_mag), l.stock_succ, n(l.ros_succ), n(l.couv_succ),
+        l.stock_reseau, n(l.couv_reseau), l.stock_central, AFF_DEC_LECTURES[l.lecture], l.promo_pct ?? "", l.promo_du ? affJour(l.promo_du) : "", l.promo_au ? affJour(l.promo_au) : "", l.remise_max ?? "", l.cout ?? ""])] }]);
 }
 
 /* ----- Relevés hebdomadaires (l'historique des factures) ----- */
