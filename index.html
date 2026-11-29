@@ -14040,13 +14040,13 @@ function affDecTable() {
     <div class="pil-aide">${pilNb(L.reduce((s, l) => s + l.stock_mag, 0))} pièces. Cliquez un titre de colonne pour trier. « Remise max » est la plus forte remise avant que Footkorner vende sous son prix d'achat.
       <a href="javascript:void 0" onclick="affDecExporter()" style="color:var(--pil-accent)">Exporter en Excel</a></div>
     ${L.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr>
-      <th><input type="checkbox" ${tous ? "checked" : ""} onchange="affDecToutCocher(this.checked)" title="Cocher toutes les références affichées par les filtres" aria-label="Tout cocher"></th>
+      <th><input type="checkbox" ${tous ? "checked" : ""} onchange="affDecToutCocher(this.checked)" title="Cocher toutes les références affichées par les filtres" aria-label="Tout cocher"></th><th></th>
       ${th("reference", "Produit")}${th("base", "Prix de base", 1)}${th("stock_mag", "Stock", 1)}${th("v_mag", "Ventes", 1)}${th("ros_mag", "ROS", 1)}${th("couv_mag", "Couv. magasin", 1)}
       ${th("stock_succ", "Stock succ.", 1)}${th("ros_succ", "ROS succ.", 1, "Pièces par semaine et par succursale qui a le produit")}${th("couv_succ", "Couv. succ.", 1)}
       ${th("stock_reseau", "Stock réseau", 1, "Toutes les boutiques, succursales et franchises")}${th("couv_reseau", "Couv. réseau", 1)}${th("stock_central", "Dépôt", 1)}
       ${th("lecture", "Lecture")}${th("promo_pct", "Remise", 1)}${th("remise_max", "Remise max", 1)}</tr></thead><tbody>
       ${vues.map(l => `<tr class="${l.promo_perte ? "ko" : ""}">
-        <td><input type="checkbox" ${D.coches.has(l.reference) ? "checked" : ""} onchange="affDecCocher(${l.i}, this.checked)" aria-label="Cocher ${echapperHTML(l.reference)}"></td>
+        <td><input type="checkbox" ${D.coches.has(l.reference) ? "checked" : ""} onchange="affDecCocher(${l.i}, this.checked)" aria-label="Cocher ${echapperHTML(l.reference)}"></td><td class="pil-photo">${pilVignette(l)}</td>
         <td><b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}${l.saison ? " · " + echapperHTML(l.saison) : ""}${l.famille ? " · " + echapperHTML(l.famille) : ""}</span></td>
         <td class="num">${l.base == null ? "—" : affEur(l.base)}</td><td class="num"><b>${pilNb(l.stock_mag)}</b></td><td class="num">${pilNb(l.v_mag)}</td><td class="num">${affDecRos(l.ros_mag)}</td><td class="num">${affDecSem(l.couv_mag)}</td>
         <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${affDecRos(l.ros_succ)}</td><td class="num">${affDecSem(l.couv_succ)}</td>
