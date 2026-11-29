@@ -13640,7 +13640,7 @@ let AFF = { magasins: [], magasin: null, onglet: "versements", periode: "semaine
 const AFF_ONGLETS = [["versements", "Versements"], ["promos", "Promos autorisées"], ["releves", "Relevés"]];
 const AFF_PERIODES = [["semaine", "Semaine en cours"], ["s-1", "Semaine dernière"], ["mois", "Mois en cours"], ["mois-1", "Mois précédent"]];
 const AFF_CATS = { plein: "Vendu au prix de base", plus: "Vendu plus cher que le prix de base", liste: "Promo autorisée", hors: "Remise hors liste", divers: "« DIVERS », à régulariser" };
-const AFF_STATUTS = { valide: "Validé", facture: "Facturé", regle: "Réglé" };
+const AFF_STATUTS = { valide: "Validé", facture: "Facturé, contrôlé", envoye: "Envoyé", regle: "Réglé" };
 const affIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const affJour = iso => iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "—";
 const affEur = n => n == null ? "—" : Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, " ") + " €";
@@ -13933,7 +13933,7 @@ async function affChargerReleves(message) {
         ${R.map(r => `<tr class="${r.statut === "regle" ? "ok" : ""}"><td>du ${affJour(r.semaine_du)} au ${affJour(r.semaine_au)}</td><td class="num">${pilNb(r.pieces)}</td><td class="num">${affEur(r.ca_ht)}</td>
           <td class="num"><b>${affEur(r.du_ht)}</b></td><td class="num">${affEur(r.du_ttc)}</td><td class="num">${Number(r.divers_n) ? `${r.divers_n} · ${affEur(r.divers_ttc)}` : "—"}</td>
           ${estAdmin ? `<td class="num">${r.cout_ht == null ? "—" : affEur(Number(r.du_ht) - Number(r.cout_ht))}</td>` : ""}
-          <td>${AFF_STATUTS[r.statut] || r.statut}</td><td>${echapperHTML(r.numero_facture || "—")}${r.facture_le ? "<br>" + affJour(r.facture_le) : ""}</td><td>${affJour(r.regle_le)}</td>
+          <td>${AFF_STATUTS[r.statut] || r.statut}</td><td>${echapperHTML(r.numero_facture || "—")}${r.facture_le ? "<br>" + affJour(r.facture_le) : ""}${r.a_pdf ? `<br><a href="javascript:void 0" onclick="affTelechargerFacture(${Number(r.id)})" style="color:var(--pil-accent)">PDF</a>` : ""}</td><td>${affJour(r.regle_le)}</td>
           <td><button class="puce-claire" onclick="affOuvrirReleve(${Number(r.id)})">Ouvrir</button></td></tr>`).join("")}
       </tbody></table></div>` : `<div class="pil-vide">Aucun relevé pour l'instant. Le premier arrive le lundi qui suit la première semaine d'affiliation.</div>`}</div>`;
 }
@@ -13967,20 +13967,92 @@ async function affOuvrirReleve(id, message) {
         <tr><td><b>Total TTC</b></td><td></td><td></td><td></td><td class="num"><b>${affEur(r.du_ttc)}</b></td></tr>
       </tbody></table></div>
       <div class="dash-ligne" style="margin-top:12px"><button class="puce-claire forte" onclick="affExporterReleve()">Exporter en Excel</button>
+        ${r.facture_pdf ? `<button class="puce-claire" onclick="affTelechargerFacture(${Number(r.id)})">Télécharger la facture (PDF)</button>` : ""}
         ${estAdmin ? `<button class="puce-claire" onclick="affFichierFastmag(${Number(r.id)})">Fichier d'import Fastmag (commande)</button>` : ""}</div></div>
-    ${estAdmin ? `<div class="pil-carte"><h2>Suivi</h2>
-      <div class="dash-ligne"><label class="compte-produits" style="margin:0">État <select id="aff-r-statut">${Object.entries(AFF_STATUTS).map(([c, l]) => `<option value="${c}"${r.statut === c ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-        <label class="compte-produits" style="margin:0">N° de facture <input type="text" id="aff-r-numero" value="${echapperHTML(r.numero_facture || "")}" maxlength="40"></label>
-        <label class="compte-produits" style="margin:0">Facturé le <input type="date" id="aff-r-facture" value="${r.facture_le || ""}"></label>
-        <label class="compte-produits" style="margin:0">Réglé le <input type="date" id="aff-r-regle" value="${r.regle_le || ""}"></label>
-        <button class="puce-claire forte" onclick="affEnregistrerReleve(${Number(r.id)})">Enregistrer</button></div></div>` : ""}
+    ${estAdmin ? affEtapesReleve(r) : ""}
     <div class="pil-carte"><h2>Détail des ventes</h2>${affTableLignes(r.lignes || [], false, tva, taux)}</div>`;
 }
-async function affEnregistrerReleve(id) {
-  const v = i => document.getElementById(i)?.value || null;
-  try { await api("/rest/v1/rpc/affil_releve_maj", { corps: { p_id: id, p_statut: v("aff-r-statut"), p_numero_facture: v("aff-r-numero"), p_facture_le: v("aff-r-facture"), p_regle_le: v("aff-r-regle") } });
-    await affOuvrirReleve(id, "Suivi enregistré."); }
-  catch (e) { await affOuvrirReleve(id, "Enregistrement impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); }
+// Les étapes d'un relevé, pour l'admin : fichier Fastmag → facture déposée et contrôlée → mail → règlement.
+function affEtapesReleve(r) {
+  const fait = ok => `<span style="color:${ok ? "var(--pil-vert)" : "var(--pil-doux)"};font-weight:700">${ok ? "✓ fait" : "à faire"}</span>`;
+  const facturee = ["facture", "envoye", "regle"].includes(r.statut), envoyee = !!r.envoye_le, fige = ["envoye", "regle"].includes(r.statut);
+  const bloc = (n, titre, ok, corps) => `<div style="border-top:1px solid var(--pil-trait);padding:14px 0"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-bottom:8px">
+    <b style="font-family:var(--pil-titre);font-size:17px">${n}. ${titre}</b>${fait(ok)}</div>${corps}</div>`;
+  return `<div class="pil-carte"><h2>Étapes du relevé</h2>
+    <div class="pil-aide">Dans l'ordre : le fichier d'import crée la commande dans Fastmag, la facture est déposée ici et son total contrôlé, puis le relevé part par mail.</div>
+    ${bloc(1, "Fichier d'import Fastmag", facturee, `<div class="pil-aide" style="margin:0">Bouton « Fichier d'import Fastmag (commande) » ci-dessus, puis import et facturation dans Fastmag.</div>`)}
+    ${bloc(2, "Facture Fastmag et contrôle", facturee, `
+      ${r.controle_le ? `<div class="pil-aide">${r.controle_ok ? `Contrôle bon : la facture (${affEur(r.facture_total_ht)} HT) tombe sur le relevé.`
+        : `<b style="color:var(--pil-rouge)">Contrôle en échec : la facture annonce ${affEur(r.facture_total_ht)} HT, soit un écart de ${affEur(r.controle_ecart)} avec le relevé (${affEur(r.du_ht)} HT). L'envoi est bloqué.</b>`}</div>` : ""}
+      ${fige ? `<div class="pil-aide" style="margin:0">Facture ${echapperHTML(r.numero_facture || "")} du ${affJour(r.facture_le)}, ${affEur(r.facture_total_ht)} HT. Le relevé est envoyé : la facture ne se modifie plus.</div>` : `
+      <div class="dash-ligne"><label class="compte-produits" style="margin:0">N° de facture <input type="text" id="aff-f-numero" value="${echapperHTML(r.numero_facture || "")}" maxlength="40"></label>
+        <label class="compte-produits" style="margin:0">Date <input type="date" id="aff-f-date" value="${r.facture_le || ""}"></label>
+        <label class="compte-produits" style="margin:0">Total HT de la facture <input type="text" id="aff-f-total" inputmode="decimal" value="${r.facture_total_ht ?? ""}" placeholder="${Number(r.du_ht).toFixed(2)}" style="width:110px"></label>
+        <label class="compte-produits" style="margin:0">PDF ${r.facture_pdf ? "(déjà déposé, à remplacer si besoin) " : ""}<input type="file" id="aff-f-pdf" accept="application/pdf,.pdf"></label>
+        <button class="puce-claire forte" onclick="affDeposerFacture(${Number(r.id)})">Déposer et contrôler</button></div>`}`)}
+    ${bloc(3, "Envoi du relevé par mail", envoyee, `
+      <div class="pil-aide">${envoyee ? `Envoyé le ${affJour(r.envoye_le)} à ${(r.envoye_a || []).length} adresse(s).` : "Le mail contient le récapitulatif par type de vente, la facture en PDF et le détail des ventes en Excel. Il part aux adresses enregistrées pour ce magasin."}</div>
+      <div class="dash-ligne"><button class="puce-claire" onclick="affEnvoyerReleve(${Number(r.id)}, true, this)">M'envoyer un test</button>
+        ${envoyee ? "" : `<button class="puce-claire forte" ${facturee && r.controle_ok ? "" : "disabled style=\"opacity:.4;cursor:not-allowed\""} onclick="affEnvoyerReleve(${Number(r.id)}, false, this)">Envoyer le relevé</button>
+        ${facturee && r.controle_ok ? "" : `<span class="compte-produits" style="margin:0">disponible une fois la facture déposée et contrôlée</span>`}`}</div>`)}
+    ${bloc(4, "Règlement", r.statut === "regle", `
+      <div class="dash-ligne"><label class="compte-produits" style="margin:0">Réglé le <input type="date" id="aff-r-regle" value="${r.regle_le || ""}"></label>
+        <button class="puce-claire forte" onclick="affRegler(${Number(r.id)})">Enregistrer</button>
+        <span class="compte-produits" style="margin:0">une date vide annule le règlement</span></div>`)}
+  </div>`;
+}
+const affMessageErreur = e => echapperHTML((e.donnees?.erreur || e.donnees?.message || e.message || "").slice(0, 220));
+async function affDeposerFacture(id) {
+  const r = AFF.releveDonnees, v = i => document.getElementById(i)?.value?.trim() || "";
+  const numero = v("aff-f-numero"), total = parseFloat(v("aff-f-total").replace(/\s|€/g, "").replace(",", ".")), fichier = document.getElementById("aff-f-pdf")?.files?.[0];
+  if (!numero) return affOuvrirReleve(id, "Indiquez le numéro de la facture.");
+  if (!Number.isFinite(total)) return affOuvrirReleve(id, "Indiquez le total HT qui figure sur la facture Fastmag.");
+  if (!fichier && !r?.facture_pdf) return affOuvrirReleve(id, "Choisissez le PDF de la facture.");
+  if (fichier && (fichier.size > 10 * 1024 * 1024 || !/\.pdf$/i.test(fichier.name))) return affOuvrirReleve(id, "Le fichier doit être un PDF de moins de 10 Mo.");
+  const chemin = `${r.magasin}/${id}.pdf`;
+  try {
+    if (fichier) {
+      const session = await sessionValide();
+      const rep = await fetch(`${FKB2B.url}/storage/v1/object/factures-affilies/${chemin.split("/").map(encodeURIComponent).join("/")}`, { method: "POST",
+        headers: { "apikey": FKB2B.cle, "Authorization": `Bearer ${session.access_token}`, "Content-Type": "application/pdf", "x-upsert": "true" }, body: fichier });
+      if (!rep.ok) throw new Error("dépôt du PDF refusé : " + (await rep.text()).slice(0, 160));
+    }
+    const c = await api("/rest/v1/rpc/affil_releve_facturer", { corps: { p_id: id, p_numero: numero, p_facture_le: v("aff-f-date") || null, p_total_ht: total, p_pdf: chemin } });
+    await affOuvrirReleve(id, c.ok ? `<b>Facture déposée, contrôle bon.</b> Le total de la facture (${affEur(c.total_facture_ht)} HT) correspond ${c.concorde_avec === "fichier" ? "au fichier d'import (les retours restent à passer en avoir)" : "au relevé"}.`
+      : `<b style="color:var(--pil-rouge)">Facture déposée, mais le contrôle échoue.</b> Facture ${affEur(c.total_facture_ht)} HT, relevé ${affEur(c.total_releve_ht)} HT, fichier d'import ${affEur(c.total_fichier_ht)} HT : écart de ${affEur(c.ecart)}. L'envoi reste bloqué tant que les totaux ne concordent pas.`);
+  } catch (e) { await affOuvrirReleve(id, "Facture non enregistrée : " + affMessageErreur(e)); }
+}
+function affFeuillesReleve(r) {
+  return [{ nom: "Relevé", gras: [1], figer: 1, largeurs: [40, 12, 16, 16, 16],
+      lignes: [["Type de vente", "Pièces", "CA TTC", "CA HT", "À verser HT"], ...(r.tranches || []).map(x => [AFF_CATS[x.cat] || x.cat, x.pieces, x.ca_ttc, x.ca_ht, x.cat === "divers" ? "" : x.du_ht]),
+        [], ["Total à verser HT", "", "", "", r.du_ht], ["TVA", "", "", "", r.tva], ["Total TTC", "", "", "", r.du_ttc], [], ["Facture", r.numero_facture || ""], ["Réglé le", r.regle_le ? affJour(r.regle_le) : ""]] },
+    affFeuilleLignes(r.lignes || [], false)];
+}
+async function affEnvoyerReleve(id, test, bouton) {
+  if (!test && bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = "Confirmer l'envoi"; return; }
+  const r = AFF.releveDonnees;
+  bouton.disabled = true; bouton.textContent = "Envoi…";
+  try {
+    const octets = fabriquerXlsx(affFeuillesReleve(r)); let binaire = "";
+    for (let i = 0; i < octets.length; i += 0x8000) binaire += String.fromCharCode(...octets.subarray(i, i + 0x8000));
+    const rep = await api("/functions/v1/affil-envoyer-releve", { corps: { releve_id: id, test, xlsx_base64: btoa(binaire) } });
+    await affOuvrirReleve(id, test ? `<b>Test envoyé</b> à votre adresse, avec ${(rep.pieces_jointes || []).length} pièce(s) jointe(s). L'état du relevé n'a pas changé.`
+      : `<b>Relevé envoyé</b> à ${rep.destinataires} destinataire(s)${rep.copie ? ` et ${rep.copie} en copie` : ""}.`);
+  } catch (e) { await affOuvrirReleve(id, "Mail non envoyé : " + affMessageErreur(e)); }
+}
+async function affRegler(id) {
+  try { await api("/rest/v1/rpc/affil_releve_regler", { corps: { p_id: id, p_regle_le: document.getElementById("aff-r-regle")?.value || null } }); await affOuvrirReleve(id, "Règlement enregistré."); }
+  catch (e) { await affOuvrirReleve(id, "Enregistrement impossible : " + affMessageErreur(e)); }
+}
+// La facture est dans un espace privé : on demande un lien valable deux minutes, que seul un compte autorisé obtient.
+async function affTelechargerFacture(id) {
+  const r = (AFF.releveDonnees && Number(AFF.releveDonnees.id) === Number(id) ? AFF.releveDonnees : null) || (AFF.releves || []).find(x => Number(x.id) === Number(id));
+  if (!r) return;
+  const chemin = `${r.magasin}/${id}.pdf`.split("/").map(encodeURIComponent).join("/");
+  try {
+    const s = await api(`/storage/v1/object/sign/factures-affilies/${chemin}`, { corps: { expiresIn: 120 } });
+    const a = document.createElement("a"); a.href = FKB2B.url + "/storage/v1" + s.signedURL; a.target = "_blank"; a.rel = "noopener"; a.click();
+  } catch (e) { alert("Facture indisponible : " + (e.donnees?.message || e.message || "").slice(0, 160)); }
 }
 // Le fichier que Fastmag importe pour créer la commande à facturer : même format que les commandes B2B du portail
 // (26 colonnes, tabulations, ISO-8859-1). Une ligne par référence, taille et prix unitaire HT : un produit vendu
@@ -14015,11 +14087,7 @@ async function affFichierFastmag(id) {
 function affExporterReleve() {
   const r = AFF.releveDonnees;
   if (!r) return;
-  telechargerXlsx(`RELEVE_${r.magasin}_${String(r.semaine_du).replace(/-/g, "")}.xlsx`, [
-    { nom: "Relevé", gras: [1], figer: 1, largeurs: [40, 12, 16, 16, 16],
-      lignes: [["Type de vente", "Pièces", "CA TTC", "CA HT", "À verser HT"], ...(r.tranches || []).map(x => [AFF_CATS[x.cat] || x.cat, x.pieces, x.ca_ttc, x.ca_ht, x.cat === "divers" ? "" : x.du_ht]),
-        [], ["Total à verser HT", "", "", "", r.du_ht], ["TVA", "", "", "", r.tva], ["Total TTC", "", "", "", r.du_ttc], [], ["Facture", r.numero_facture || ""], ["Réglé le", r.regle_le ? affJour(r.regle_le) : ""]] },
-    affFeuilleLignes(r.lignes || [], false)]);
+  telechargerXlsx(`RELEVE_${r.magasin}_${String(r.semaine_du).replace(/-/g, "")}.xlsx`, affFeuillesReleve(r));
 }
 
 // Le menu n'apparaît que pour qui a au moins un magasin (droits calculés en SQL).
