@@ -1520,6 +1520,11 @@
   .pil-bornes { display: grid; grid-template-columns: 220px 1fr 170px; gap: 14px; font-size: 11px; color: #8a8a8a; border-bottom: 1px solid #e6e6e6; padding-bottom: 6px; }
   .pil-bornes div:nth-child(2) { display: flex; justify-content: space-between; }
   .pil-vide { color: #8a8a8a; font-size: 13px; padding: 8px 0; }
+  #vue-affilie input[type="text"], #vue-affilie input[type="date"], #vue-affilie select { background: var(--pil-surface2); color: var(--pil-encre); border: 1px solid var(--pil-trait);
+    border-radius: 6px; padding: 6px 8px; font: inherit; color-scheme: dark; }
+  #vue-affilie input[type="file"] { color: var(--pil-doux); font: inherit; max-width: 100%; }
+  #vue-affilie input:focus-visible, #vue-affilie select:focus-visible { outline: 2px solid var(--pil-accent); outline-offset: 1px; }
+  #vue-affilie .pil-carte h2 { margin-top: 0; }
   .pil-photo { width: 44px; }
   .pil-photo img, .pil-photo .vide { display: block; width: 40px; height: 40px; object-fit: contain; background: #f6f6f5; border-radius: 6px; }
   .pil-ref { color: #8a8a8a; font-size: 11.5px; }
@@ -1544,101 +1549,101 @@
   @font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400 600; font-display: swap; src: url("polices/plex-sans.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
   @font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("polices/plex-mono-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
   /* ---- Pilotage secteur : direction artistique « Suivi hebdo » (fond noir, orange vif, titres condensés) ---- */
-  #vue-pilotage { --pil-bg: #0B0B0C; --pil-surface: #1F2023; --pil-surface2: #2B2D31; --pil-encre: #FFFFFF; --pil-doux: #A3A6AD; --pil-trait: #34363B;
+  :is(#vue-pilotage, #vue-affilie) { --pil-bg: #0B0B0C; --pil-surface: #1F2023; --pil-surface2: #2B2D31; --pil-encre: #FFFFFF; --pil-doux: #A3A6AD; --pil-trait: #34363B;
     --pil-accent: #FF5A00; --pil-vert: #4CC38A; --pil-rouge: #FF6B6B; --pil-ambre: #F2A93B;
     --pil-titre: "Archivo", "Arial Narrow", "Helvetica Neue", Arial, sans-serif; --pil-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
     background: var(--pil-bg); color: var(--pil-encre); color-scheme: dark; font-family: "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif; }
-  #vue-pilotage .col-tete h1, #vue-pilotage .pil-tete h1 { font-family: var(--pil-titre); font-stretch: 70%; font-weight: 900; font-size: clamp(38px, 6vw, 64px);
+  :is(#vue-pilotage, #vue-affilie) .col-tete h1, :is(#vue-pilotage, #vue-affilie) .pil-tete h1 { font-family: var(--pil-titre); font-stretch: 70%; font-weight: 900; font-size: clamp(38px, 6vw, 64px);
     line-height: .9; letter-spacing: 0; text-transform: uppercase; margin: 0; color: var(--pil-encre); }
-  #vue-pilotage .pil-tete h1 em { font-style: normal; color: var(--pil-accent); }
-  #vue-pilotage .pil-tete { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 28px; margin: 0 22px; padding: 46px 0 22px; position: relative; }
-  #vue-pilotage .pil-tete::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: linear-gradient(90deg, var(--pil-accent) 0 120px, var(--pil-trait) 120px); }
-  #vue-pilotage .pil-surtitre { font-family: var(--pil-mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--pil-accent); margin: 0 0 8px; font-weight: 500; }
-  #vue-pilotage .pil-chapo { color: var(--pil-doux); font-size: 14px; max-width: 420px; }
-  #vue-pilotage .compte-produits { color: var(--pil-doux); }
-  #vue-pilotage .compte-produits b { color: var(--pil-encre); }
-  #vue-pilotage .pil { color: var(--pil-encre); }
-  #vue-pilotage .pil-onglets { gap: 4px; flex-wrap: wrap; margin-top: 20px; background: var(--pil-surface); border: 0; border-radius: 8px; padding: 5px; }
-  #vue-pilotage .pil-onglets a { font: 800 15px/1 var(--pil-titre); font-stretch: 80%; letter-spacing: .04em; padding: 12px 16px; border-radius: 5px; border: 0; color: var(--pil-doux); flex: 1 1 auto; text-align: center; }
-  #vue-pilotage .pil-onglets a:hover { color: var(--pil-encre); }
-  #vue-pilotage .pil-onglets a.on { background: var(--pil-accent); color: #fff; }
-  #vue-pilotage .pil-onglets a.bientot { opacity: .55; }
-  #vue-pilotage .pil-filtres { background: var(--pil-bg); border-bottom: 1px solid var(--pil-trait); }
-  #vue-pilotage .puce-claire { background: var(--pil-surface); border-color: var(--pil-trait); color: var(--pil-encre); }
-  #vue-pilotage .puce-claire:hover { border-color: var(--pil-accent); color: var(--pil-accent); }
-  #vue-pilotage .puce-claire.on, #vue-pilotage .puce-claire.dash-chip.on { background: var(--pil-accent); border-color: var(--pil-accent); color: #fff; }
-  #vue-pilotage .puce-claire.forte { border-color: var(--pil-encre); }
-  #vue-pilotage .tb-sep { background: var(--pil-trait); }
-  #vue-pilotage .pil-kpis { gap: 14px; }
-  #vue-pilotage .pil-kpi { background: var(--pil-surface); border: 0; border-radius: 10px; }
-  #vue-pilotage .pil-kpi.cle { box-shadow: inset 0 0 0 2px var(--pil-accent); }
-  #vue-pilotage .pil-kpi .val { font-family: var(--pil-titre); font-stretch: 75%; font-weight: 900; font-size: 32px; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; letter-spacing: 0; }
-  #vue-pilotage .pil-kpi .lib { font-family: var(--pil-mono); font-size: 11px; letter-spacing: .12em; color: var(--pil-doux); margin-top: 4px; }
-  #vue-pilotage .pil-kpi .note { color: var(--pil-doux); }
-  #vue-pilotage .pil-kpi .note b { color: var(--pil-encre); }
-  #vue-pilotage .pil-carte { background: var(--pil-surface); border: 0; border-radius: 10px; padding: 18px 18px 16px; margin-bottom: 14px; }
-  #vue-pilotage .pil-carte.forte { box-shadow: inset 0 0 0 2px var(--pil-accent); }
-  #vue-pilotage .pil-carte h2 { font-family: var(--pil-titre); font-stretch: 80%; font-weight: 800; font-size: 22px; letter-spacing: 0; margin: 0 0 4px; }
-  #vue-pilotage .pil-carte h3 { font-family: var(--pil-titre); font-stretch: 85%; font-weight: 800; font-size: 16px; text-transform: uppercase; }
-  #vue-pilotage .pil-aide { color: var(--pil-doux); font-size: 13px; }
-  #vue-pilotage .pil-aide b { color: var(--pil-encre); }
-  #vue-pilotage .pil-grille { gap: 14px; }
-  #vue-pilotage .pil-grille.deux { grid-template-columns: 1fr 1fr; }
-  #vue-pilotage .pil-compte { background: var(--pil-accent); color: #fff; font-family: var(--pil-mono); }
-  #vue-pilotage .pil-compte.clair { background: var(--pil-surface2); color: var(--pil-doux); }
-  #vue-pilotage .pil-etats, #vue-pilotage .pil-bascule { background: var(--pil-bg); border: 0; border-radius: 6px; padding: 3px; gap: 2px; }
-  #vue-pilotage .pil-etats button, #vue-pilotage .pil-bascule button { font: 700 13px/1 var(--pil-titre); font-stretch: 85%; text-transform: uppercase; letter-spacing: .04em;
+  :is(#vue-pilotage, #vue-affilie) .pil-tete h1 em { font-style: normal; color: var(--pil-accent); }
+  :is(#vue-pilotage, #vue-affilie) .pil-tete { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 28px; margin: 0 22px; padding: 46px 0 22px; position: relative; }
+  :is(#vue-pilotage, #vue-affilie) .pil-tete::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: linear-gradient(90deg, var(--pil-accent) 0 120px, var(--pil-trait) 120px); }
+  :is(#vue-pilotage, #vue-affilie) .pil-surtitre { font-family: var(--pil-mono); font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--pil-accent); margin: 0 0 8px; font-weight: 500; }
+  :is(#vue-pilotage, #vue-affilie) .pil-chapo { color: var(--pil-doux); font-size: 14px; max-width: 420px; }
+  :is(#vue-pilotage, #vue-affilie) .compte-produits { color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .compte-produits b { color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil { color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-onglets { gap: 4px; flex-wrap: wrap; margin-top: 20px; background: var(--pil-surface); border: 0; border-radius: 8px; padding: 5px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-onglets a { font: 800 15px/1 var(--pil-titre); font-stretch: 80%; letter-spacing: .04em; padding: 12px 16px; border-radius: 5px; border: 0; color: var(--pil-doux); flex: 1 1 auto; text-align: center; }
+  :is(#vue-pilotage, #vue-affilie) .pil-onglets a:hover { color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-onglets a.on { background: var(--pil-accent); color: #fff; }
+  :is(#vue-pilotage, #vue-affilie) .pil-onglets a.bientot { opacity: .55; }
+  :is(#vue-pilotage, #vue-affilie) .pil-filtres { background: var(--pil-bg); border-bottom: 1px solid var(--pil-trait); }
+  :is(#vue-pilotage, #vue-affilie) .puce-claire { background: var(--pil-surface); border-color: var(--pil-trait); color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .puce-claire:hover { border-color: var(--pil-accent); color: var(--pil-accent); }
+  :is(#vue-pilotage, #vue-affilie) .puce-claire.on, :is(#vue-pilotage, #vue-affilie) .puce-claire.dash-chip.on { background: var(--pil-accent); border-color: var(--pil-accent); color: #fff; }
+  :is(#vue-pilotage, #vue-affilie) .puce-claire.forte { border-color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .tb-sep { background: var(--pil-trait); }
+  :is(#vue-pilotage, #vue-affilie) .pil-kpis { gap: 14px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-kpi { background: var(--pil-surface); border: 0; border-radius: 10px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-kpi.cle { box-shadow: inset 0 0 0 2px var(--pil-accent); }
+  :is(#vue-pilotage, #vue-affilie) .pil-kpi .val { font-family: var(--pil-titre); font-stretch: 75%; font-weight: 900; font-size: 32px; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; letter-spacing: 0; }
+  :is(#vue-pilotage, #vue-affilie) .pil-kpi .lib { font-family: var(--pil-mono); font-size: 11px; letter-spacing: .12em; color: var(--pil-doux); margin-top: 4px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-kpi .note { color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .pil-kpi .note b { color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-carte { background: var(--pil-surface); border: 0; border-radius: 10px; padding: 18px 18px 16px; margin-bottom: 14px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-carte.forte { box-shadow: inset 0 0 0 2px var(--pil-accent); }
+  :is(#vue-pilotage, #vue-affilie) .pil-carte h2 { font-family: var(--pil-titre); font-stretch: 80%; font-weight: 800; font-size: 22px; letter-spacing: 0; margin: 0 0 4px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-carte h3 { font-family: var(--pil-titre); font-stretch: 85%; font-weight: 800; font-size: 16px; text-transform: uppercase; }
+  :is(#vue-pilotage, #vue-affilie) .pil-aide { color: var(--pil-doux); font-size: 13px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-aide b { color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-grille { gap: 14px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-grille.deux { grid-template-columns: 1fr 1fr; }
+  :is(#vue-pilotage, #vue-affilie) .pil-compte { background: var(--pil-accent); color: #fff; font-family: var(--pil-mono); }
+  :is(#vue-pilotage, #vue-affilie) .pil-compte.clair { background: var(--pil-surface2); color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .pil-etats, :is(#vue-pilotage, #vue-affilie) .pil-bascule { background: var(--pil-bg); border: 0; border-radius: 6px; padding: 3px; gap: 2px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-etats button, :is(#vue-pilotage, #vue-affilie) .pil-bascule button { font: 700 13px/1 var(--pil-titre); font-stretch: 85%; text-transform: uppercase; letter-spacing: .04em;
     padding: 8px 12px; border: 0; border-radius: 4px; background: transparent; color: var(--pil-doux); }
-  #vue-pilotage .pil-etats button.on, #vue-pilotage .pil-bascule button.on { background: var(--pil-surface2); color: var(--pil-encre); }
-  #vue-pilotage .pil-etats span { background: var(--pil-surface2); color: var(--pil-encre); font-family: var(--pil-mono); }
-  #vue-pilotage .pil-etats button[data-etat="ok"] span { background: var(--pil-vert); color: #0B0B0C; }
-  #vue-pilotage .pil-etats button[data-etat="ko"] span { background: var(--pil-rouge); color: #0B0B0C; }
-  #vue-pilotage .pil-table { font-variant-numeric: tabular-nums; }
-  #vue-pilotage .pil-table th { font-family: var(--pil-mono); font-size: 11px; letter-spacing: .1em; color: var(--pil-doux); font-weight: 500; border-bottom: 1px solid var(--pil-trait); }
-  #vue-pilotage .pil-table td { border-bottom: 1px solid var(--pil-surface2); }
-  #vue-pilotage .pil-table tbody tr:hover td { background: var(--pil-surface2); }
-  #vue-pilotage .pil-table tr.choisi td { background: var(--pil-surface2); }
-  #vue-pilotage .pil-table tr.choisi td:first-child { box-shadow: inset 4px 0 0 var(--pil-accent); }
-  #vue-pilotage .pil-table tr.ok td { background: rgba(76, 195, 138, .14); }
-  #vue-pilotage .pil-table tr.ko td { background: rgba(255, 107, 107, .15); }
-  #vue-pilotage .pil-table tr.ok td:first-child { box-shadow: inset 4px 0 0 var(--pil-vert); }
-  #vue-pilotage .pil-table tr.ko td:first-child { box-shadow: inset 4px 0 0 var(--pil-rouge); }
-  #vue-pilotage .pil-dec .oui { border-color: var(--pil-vert); color: var(--pil-vert); background: rgba(76, 195, 138, .12); }
-  #vue-pilotage .pil-dec .oui:hover { background: var(--pil-vert); color: #0B0B0C; }
-  #vue-pilotage .pil-dec .non { border-color: var(--pil-rouge); color: var(--pil-rouge); background: rgba(255, 107, 107, .12); }
-  #vue-pilotage .pil-dec .non:hover { background: var(--pil-rouge); color: #0B0B0C; }
-  #vue-pilotage .pil-pilule { color: #0B0B0C; }
-  #vue-pilotage .pil-pilule.ok { background: var(--pil-vert); } #vue-pilotage .pil-pilule.ko { background: var(--pil-rouge); }
-  #vue-pilotage .pil-rendu, #vue-pilotage .pil-rendu a { color: var(--pil-doux); }
-  #vue-pilotage .pil-voir { color: var(--pil-encre); }
-  #vue-pilotage .pil-ligne:hover, #vue-pilotage .pil-ligne.choisi { background: var(--pil-surface2); }
-  #vue-pilotage .pil-seg, #vue-pilotage .pil-col i, #vue-pilotage .pil-mini, #vue-pilotage .pil-top5 .barre i { background: var(--pil-accent); }
-  #vue-pilotage .pil-repere { border-left-color: var(--pil-encre); opacity: .7; }
-  #vue-pilotage .pil-colonnes { border-bottom-color: var(--pil-trait); }
-  #vue-pilotage .pil-etiq { color: var(--pil-doux); font-family: var(--pil-mono); }
-  #vue-pilotage .pil-rail::before { background: var(--pil-trait); }
-  #vue-pilotage .pil-rail i { background: #6B6E75; }
-  #vue-pilotage .pil-rail .moy { border-left-color: var(--pil-encre); }
-  #vue-pilotage .pil-rail .moi { background: var(--pil-accent); box-shadow: 0 0 0 2px var(--pil-surface); }
-  #vue-pilotage .pil-bornes { border-bottom-color: var(--pil-surface2); color: var(--pil-doux); }
-  #vue-pilotage .pil-pos .lib2 small { color: var(--pil-doux); }
-  #vue-pilotage .pil-ref { color: var(--pil-doux); font-family: var(--pil-mono); font-size: 11px; }
-  #vue-pilotage .pil-vide { color: var(--pil-doux); }
-  #vue-pilotage .pil-photo img, #vue-pilotage .pil-photo .vide { background: #fff; }
-  #vue-pilotage .pil-etiquette.rouge { background: rgba(255, 107, 107, .16); color: var(--pil-rouge); border-color: var(--pil-rouge); }
-  #vue-pilotage .pil-etiquette.orange { background: rgba(242, 169, 59, .16); color: var(--pil-ambre); border-color: var(--pil-ambre); }
-  #vue-pilotage .pil-groupe h3 { border-bottom-color: var(--pil-trait); }
-  #vue-pilotage .pil-delta.haut { color: var(--pil-vert); } #vue-pilotage .pil-delta.bas { color: var(--pil-rouge); }
+  :is(#vue-pilotage, #vue-affilie) .pil-etats button.on, :is(#vue-pilotage, #vue-affilie) .pil-bascule button.on { background: var(--pil-surface2); color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-etats span { background: var(--pil-surface2); color: var(--pil-encre); font-family: var(--pil-mono); }
+  :is(#vue-pilotage, #vue-affilie) .pil-etats button[data-etat="ok"] span { background: var(--pil-vert); color: #0B0B0C; }
+  :is(#vue-pilotage, #vue-affilie) .pil-etats button[data-etat="ko"] span { background: var(--pil-rouge); color: #0B0B0C; }
+  :is(#vue-pilotage, #vue-affilie) .pil-table { font-variant-numeric: tabular-nums; }
+  :is(#vue-pilotage, #vue-affilie) .pil-table th { font-family: var(--pil-mono); font-size: 11px; letter-spacing: .1em; color: var(--pil-doux); font-weight: 500; border-bottom: 1px solid var(--pil-trait); }
+  :is(#vue-pilotage, #vue-affilie) .pil-table td { border-bottom: 1px solid var(--pil-surface2); }
+  :is(#vue-pilotage, #vue-affilie) .pil-table tbody tr:hover td { background: var(--pil-surface2); }
+  :is(#vue-pilotage, #vue-affilie) .pil-table tr.choisi td { background: var(--pil-surface2); }
+  :is(#vue-pilotage, #vue-affilie) .pil-table tr.choisi td:first-child { box-shadow: inset 4px 0 0 var(--pil-accent); }
+  :is(#vue-pilotage, #vue-affilie) .pil-table tr.ok td { background: rgba(76, 195, 138, .14); }
+  :is(#vue-pilotage, #vue-affilie) .pil-table tr.ko td { background: rgba(255, 107, 107, .15); }
+  :is(#vue-pilotage, #vue-affilie) .pil-table tr.ok td:first-child { box-shadow: inset 4px 0 0 var(--pil-vert); }
+  :is(#vue-pilotage, #vue-affilie) .pil-table tr.ko td:first-child { box-shadow: inset 4px 0 0 var(--pil-rouge); }
+  :is(#vue-pilotage, #vue-affilie) .pil-dec .oui { border-color: var(--pil-vert); color: var(--pil-vert); background: rgba(76, 195, 138, .12); }
+  :is(#vue-pilotage, #vue-affilie) .pil-dec .oui:hover { background: var(--pil-vert); color: #0B0B0C; }
+  :is(#vue-pilotage, #vue-affilie) .pil-dec .non { border-color: var(--pil-rouge); color: var(--pil-rouge); background: rgba(255, 107, 107, .12); }
+  :is(#vue-pilotage, #vue-affilie) .pil-dec .non:hover { background: var(--pil-rouge); color: #0B0B0C; }
+  :is(#vue-pilotage, #vue-affilie) .pil-pilule { color: #0B0B0C; }
+  :is(#vue-pilotage, #vue-affilie) .pil-pilule.ok { background: var(--pil-vert); } :is(#vue-pilotage, #vue-affilie) .pil-pilule.ko { background: var(--pil-rouge); }
+  :is(#vue-pilotage, #vue-affilie) .pil-rendu, :is(#vue-pilotage, #vue-affilie) .pil-rendu a { color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .pil-voir { color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-ligne:hover, :is(#vue-pilotage, #vue-affilie) .pil-ligne.choisi { background: var(--pil-surface2); }
+  :is(#vue-pilotage, #vue-affilie) .pil-seg, :is(#vue-pilotage, #vue-affilie) .pil-col i, :is(#vue-pilotage, #vue-affilie) .pil-mini, :is(#vue-pilotage, #vue-affilie) .pil-top5 .barre i { background: var(--pil-accent); }
+  :is(#vue-pilotage, #vue-affilie) .pil-repere { border-left-color: var(--pil-encre); opacity: .7; }
+  :is(#vue-pilotage, #vue-affilie) .pil-colonnes { border-bottom-color: var(--pil-trait); }
+  :is(#vue-pilotage, #vue-affilie) .pil-etiq { color: var(--pil-doux); font-family: var(--pil-mono); }
+  :is(#vue-pilotage, #vue-affilie) .pil-rail::before { background: var(--pil-trait); }
+  :is(#vue-pilotage, #vue-affilie) .pil-rail i { background: #6B6E75; }
+  :is(#vue-pilotage, #vue-affilie) .pil-rail .moy { border-left-color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-rail .moi { background: var(--pil-accent); box-shadow: 0 0 0 2px var(--pil-surface); }
+  :is(#vue-pilotage, #vue-affilie) .pil-bornes { border-bottom-color: var(--pil-surface2); color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .pil-pos .lib2 small { color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .pil-ref { color: var(--pil-doux); font-family: var(--pil-mono); font-size: 11px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-vide { color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .pil-photo img, :is(#vue-pilotage, #vue-affilie) .pil-photo .vide { background: #fff; }
+  :is(#vue-pilotage, #vue-affilie) .pil-etiquette.rouge { background: rgba(255, 107, 107, .16); color: var(--pil-rouge); border-color: var(--pil-rouge); }
+  :is(#vue-pilotage, #vue-affilie) .pil-etiquette.orange { background: rgba(242, 169, 59, .16); color: var(--pil-ambre); border-color: var(--pil-ambre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-groupe h3 { border-bottom-color: var(--pil-trait); }
+  :is(#vue-pilotage, #vue-affilie) .pil-delta.haut { color: var(--pil-vert); } :is(#vue-pilotage, #vue-affilie) .pil-delta.bas { color: var(--pil-rouge); }
   /* Top produits : podium en cartes (reprise du « Top ventes » du Suivi hebdo) */
-  #vue-pilotage .pil-cherche { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; flex-wrap: wrap; }
-  #vue-pilotage .pil-cherche input { flex: 1 1 280px; min-width: 0; background: var(--pil-surface); border: 1px solid var(--pil-trait); border-radius: 8px; color: var(--pil-encre);
+  :is(#vue-pilotage, #vue-affilie) .pil-cherche { display: flex; gap: 8px; align-items: center; margin: 0 0 12px; flex-wrap: wrap; }
+  :is(#vue-pilotage, #vue-affilie) .pil-cherche input { flex: 1 1 280px; min-width: 0; background: var(--pil-surface); border: 1px solid var(--pil-trait); border-radius: 8px; color: var(--pil-encre);
     font: 500 15px "IBM Plex Sans", sans-serif; padding: 11px 14px; }
-  #vue-pilotage .pil-cherche input::placeholder { color: var(--pil-doux); }
-  #vue-pilotage .pil-cherche input:focus-visible { outline: 2px solid var(--pil-accent); outline-offset: 1px; border-color: var(--pil-accent); }
-  #vue-pilotage .pil-rayons { margin: 0 0 4px; }
-  #vue-pilotage .pil-rayons a { font-size: 14px; padding: 11px 12px; }
-  #vue-pilotage .pil-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0 16px; color: var(--pil-doux); font-size: 14px; }
-  #vue-pilotage .pil-tag { font-family: var(--pil-mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; background: var(--pil-encre); color: var(--pil-bg); padding: 3px 8px; border-radius: 3px; font-weight: 500; }
+  :is(#vue-pilotage, #vue-affilie) .pil-cherche input::placeholder { color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .pil-cherche input:focus-visible { outline: 2px solid var(--pil-accent); outline-offset: 1px; border-color: var(--pil-accent); }
+  :is(#vue-pilotage, #vue-affilie) .pil-rayons { margin: 0 0 4px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-rayons a { font-size: 14px; padding: 11px 12px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-meta { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0 16px; color: var(--pil-doux); font-size: 14px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-tag { font-family: var(--pil-mono); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; background: var(--pil-encre); color: var(--pil-bg); padding: 3px 8px; border-radius: 3px; font-weight: 500; }
   .pil-podium { display: grid; grid-template-columns: repeat(60, 1fr); gap: 14px; margin-bottom: 16px; }
   .pil-fiche { background: var(--pil-surface); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; position: relative; grid-column: span 15; }
   .pil-fiche.r1 { grid-column: span 30; grid-row: span 2; box-shadow: inset 0 0 0 2px var(--pil-accent); }
@@ -1676,16 +1681,16 @@
   .pil-fiche .encore.haut .ai { color: var(--pil-vert); } .pil-fiche .encore.bas .ai { color: var(--pil-rouge); }
   .pil-fiche.pt .encore { font-size: 9.5px; padding: 3px 6px; }
   @media (max-width: 900px) { .pil-fiche.r1 { grid-column: span 60; grid-row: auto; } .pil-fiche, .pil-fiche.pt { grid-column: span 30; } .pil-fiche.r1 .photo { flex: 0 0 auto; aspect-ratio: 4 / 5; min-height: 0; } }
-  #vue-pilotage .pil-dates { display: inline-flex; align-items: center; gap: 6px; color: var(--pil-doux); font-size: 13px; border: 1px solid var(--pil-trait); border-radius: 20px; padding: 3px 10px; background: var(--pil-surface); }
-  #vue-pilotage .pil-dates.on { border-color: var(--pil-accent); color: var(--pil-encre); }
-  #vue-pilotage .pil-dates input { background: transparent; border: 0; color: var(--pil-encre); font: 500 13px var(--pil-mono); color-scheme: dark; padding: 2px 0; }
-  #vue-pilotage .pil-dates input:focus-visible { outline: 2px solid var(--pil-accent); outline-offset: 2px; border-radius: 4px; }
-  #vue-pilotage .pil-etiquette.vert { background: rgba(76, 195, 138, .16); color: var(--pil-vert); border: 1px solid var(--pil-vert); }
-  #vue-pilotage .pil-etiquette.accent { background: rgba(255, 90, 0, .16); color: var(--pil-accent); border: 1px solid rgba(255, 90, 0, .5); }
-  #vue-pilotage .pil-etiquette.bleu { background: rgba(57, 135, 229, .16); color: #7fb3f2; border: 1px solid #3987e5; }
-  #vue-pilotage .pil-retour { margin: -4px 0 12px; }
-  #vue-pilotage .pil-legende { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--pil-doux); }
-  #vue-pilotage .pil-legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-dates { display: inline-flex; align-items: center; gap: 6px; color: var(--pil-doux); font-size: 13px; border: 1px solid var(--pil-trait); border-radius: 20px; padding: 3px 10px; background: var(--pil-surface); }
+  :is(#vue-pilotage, #vue-affilie) .pil-dates.on { border-color: var(--pil-accent); color: var(--pil-encre); }
+  :is(#vue-pilotage, #vue-affilie) .pil-dates input { background: transparent; border: 0; color: var(--pil-encre); font: 500 13px var(--pil-mono); color-scheme: dark; padding: 2px 0; }
+  :is(#vue-pilotage, #vue-affilie) .pil-dates input:focus-visible { outline: 2px solid var(--pil-accent); outline-offset: 2px; border-radius: 4px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-etiquette.vert { background: rgba(76, 195, 138, .16); color: var(--pil-vert); border: 1px solid var(--pil-vert); }
+  :is(#vue-pilotage, #vue-affilie) .pil-etiquette.accent { background: rgba(255, 90, 0, .16); color: var(--pil-accent); border: 1px solid rgba(255, 90, 0, .5); }
+  :is(#vue-pilotage, #vue-affilie) .pil-etiquette.bleu { background: rgba(57, 135, 229, .16); color: #7fb3f2; border: 1px solid #3987e5; }
+  :is(#vue-pilotage, #vue-affilie) .pil-retour { margin: -4px 0 12px; }
+  :is(#vue-pilotage, #vue-affilie) .pil-legende { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 10px; font-size: 12.5px; color: var(--pil-doux); }
+  :is(#vue-pilotage, #vue-affilie) .pil-legende i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
   /* anneau + classement */
   .pil-rk { display: grid; grid-template-columns: 170px 1fr; gap: 20px; align-items: center; margin-top: 8px; }
   .pil-rk .anneau { width: 100%; max-width: 170px; justify-self: center; }
@@ -1709,7 +1714,7 @@
   .pil-rk li.top .pc { color: var(--pil-accent); }
   .pil-rk .tr { height: 5px; margin-top: 6px; background: var(--pil-surface2); border-radius: 3px; overflow: hidden; }
   .pil-rk .fl { height: 100%; border-radius: 3px; }
-  @media (max-width: 900px) { #vue-pilotage .pil-grille.deux { grid-template-columns: 1fr; } .pil-rk { grid-template-columns: 1fr; } }
+  @media (max-width: 900px) { :is(#vue-pilotage, #vue-affilie) .pil-grille.deux { grid-template-columns: 1fr; } .pil-rk { grid-template-columns: 1fr; } }
   .tb-table tr.tb-marque:hover td { background: rgba(17,17,17,.04); }
   .tb-table tr.tb-marque.on td { background: rgba(17,17,17,.08); }
   .tb-table td.num small { display: block; opacity: .6; font-size: 10px; }
@@ -1744,6 +1749,7 @@
         <a href="#/valeur-stock" id="lien-valeur-stock" style="display:none">Valeur du stock</a>
       </div>
     </div>
+    <a href="#/affilie" id="lien-affilie" style="display:none">AFFILIÉ</a>
     <a href="#/receptions" id="lien-receptions" style="display:none">ARRIVAGES</a>
     <a href="#/compte">MON COMPTE</a>
     <div class="menu-deroulant" id="lien-backoffice" style="display:none">
@@ -2031,6 +2037,7 @@
   <section class="vue page-claire" id="vue-reassort"></section>
   <section class="vue page-claire" id="vue-reporting"></section>
   <section class="vue page-claire" id="vue-pilotage"></section>
+  <section class="vue page-claire" id="vue-affilie"></section>
   <section class="vue page-claire" id="vue-hebdo"></section>
   <section class="vue page-claire" id="vue-import-reporting"></section>
   <section class="vue page-claire" id="vue-non-livrable"></section>
@@ -2469,6 +2476,7 @@ async function init() {
   // le menu Précommandes n'apparaît que si une campagne est ouverte à ce magasin
   chargerMesCampagnes();
   activerLienDashboard();
+  activerLienAffilie();
   activerLienHebdo();
   activerLienValeurStock();
 
@@ -2812,6 +2820,9 @@ function router() {
   } else if (route === "pilotage") {
     document.getElementById("vue-pilotage").classList.add("active");
     rendrePilotage();
+  } else if (route === "affilie") {
+    document.getElementById("vue-affilie").classList.add("active");
+    rendreAffilie();
   } else if (route === "reporting") {
     document.getElementById("vue-reporting").classList.add("active");
     rendreReporting();
@@ -13615,6 +13626,364 @@ function dashDates(periode) {
   }
   const debut = new Date(); debut.setDate(debut.getDate() - 35);
   return { du: jour(debut), au: jour(hier) };
+}
+
+/* ===================== ESPACE AFFILIÉ (commission-affiliation) =====================
+   Un magasin affilié ne paie plus la marchandise à l'envoi mais à la vente : chaque lundi, le relevé de la
+   semaine précédente. Règle : montant dû HT = taux × max(prix vendu, prix autorisé), ramené hors taxes ;
+   prix autorisé = prix de la liste des promos s'il y en a une ce jour-là, sinon prix de base.
+   Tout le calcul et tous les droits sont dans les fonctions SQL affil_* : un compte affilié ne reçoit que son
+   magasin, et jamais le prix d'achat ni la marge de Footkorner. Ici on choisit la période et on affiche. */
+let AFF = { magasins: [], magasin: null, onglet: "versements", periode: "semaine", du: null, au: null, donnees: null, promos: null, releves: null,
+            releve: null, voirTout: false, chargement: 0, filtreCat: null };
+const AFF_ONGLETS = [["versements", "Versements"], ["promos", "Promos autorisées"], ["releves", "Relevés"]];
+const AFF_PERIODES = [["semaine", "Semaine en cours"], ["s-1", "Semaine dernière"], ["mois", "Mois en cours"], ["mois-1", "Mois précédent"]];
+const AFF_CATS = { plein: "Vendu au prix de base", plus: "Vendu plus cher que le prix de base", liste: "Promo autorisée", hors: "Remise hors liste", divers: "« DIVERS », à régulariser" };
+const AFF_STATUTS = { valide: "Validé", facture: "Facturé", regle: "Réglé" };
+const affIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const affJour = iso => iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "—";
+const affEur = n => n == null ? "—" : Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, " ") + " €";
+const affPct = (a, b) => b ? (100 * a / b).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %" : "—";
+const affMag = () => AFF.magasins.find(m => m.code === AFF.magasin) || AFF.magasins[0] || null;
+
+// Le lien du menu n'apparaît que pour qui a au moins un magasin affilié (droits calculés en SQL).
+async function activerLienAffilie() {
+  try {
+    AFF.magasins = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }) || [];
+    const lien = document.getElementById("lien-affilie");
+    if (lien && AFF.magasins.length) { lien.style.display = ""; lien.textContent = estAdmin ? "AFFILIÉS" : "AFFILIÉ"; }
+  } catch (e) { /* pas d'espace affilié pour ce compte */ }
+}
+
+function affDates() {
+  const auj = new Date(), lundi = new Date(auj); lundi.setDate(auj.getDate() - ((auj.getDay() + 6) % 7));
+  if (AFF.periode === "perso" && AFF.du && AFF.au) return AFF.du <= AFF.au ? { du: AFF.du, au: AFF.au } : { du: AFF.au, au: AFF.du };
+  if (AFF.periode === "s-1") { const d = new Date(lundi); d.setDate(d.getDate() - 7); const f = new Date(lundi); f.setDate(f.getDate() - 1); return { du: affIso(d), au: affIso(f) }; }
+  if (AFF.periode === "mois") return { du: affIso(new Date(auj.getFullYear(), auj.getMonth(), 1)), au: affIso(auj) };
+  if (AFF.periode === "mois-1") return { du: affIso(new Date(auj.getFullYear(), auj.getMonth() - 1, 1)), au: affIso(new Date(auj.getFullYear(), auj.getMonth(), 0)) };
+  return { du: affIso(lundi), au: affIso(auj) };
+}
+
+async function rendreAffilie() {
+  const vue = document.getElementById("vue-affilie");
+  if (!AFF.magasins.length) {
+    vue.innerHTML = `<div class="col-tete"><h1>ESPACE AFFILIÉ</h1><div class="compte-produits">Chargement…</div></div>`;
+    await activerLienAffilie();
+  }
+  if (!AFF.magasins.length) {
+    vue.innerHTML = `<div class="col-tete"><h1>ESPACE AFFILIÉ</h1><div class="compte-produits">Cette page est réservée aux magasins en commission-affiliation : aucun ne vous est ouvert.</div></div>`;
+    return;
+  }
+  if (!affMag() || !AFF.magasin) AFF.magasin = AFF.magasins[0].code;
+  vue.innerHTML = `
+    <div class="pil-tete">
+      <div><p class="pil-surtitre">Footkorner · Commission-affiliation</p>
+        <h1>${estAdmin ? "Suivi <em>affiliés</em>" : "Espace <em>affilié</em>"}</h1></div>
+      <div class="pil-chapo">${estAdmin ? "Ce que chaque magasin affilié doit verser, ses promos autorisées et ses relevés. Le prix d'achat et la marge ne sont visibles que par les admins."
+        : "Votre chiffre d'affaires, ce que vous devez verser à Footkorner et ce qui vous reste, mis à jour chaque matin."}</div>
+    </div>
+    <div class="pil">
+      <nav class="pil-onglets" id="aff-onglets"></nav>
+      <div class="pil-filtres dash-filtres" id="aff-filtres"></div>
+      <div id="aff-corps"><div class="pil-vide">Chargement…</div></div>
+    </div>`;
+  affOnglets(); affFiltres();
+  await affCharger();
+}
+function affOnglets() {
+  const z = document.getElementById("aff-onglets");
+  if (z) z.innerHTML = AFF_ONGLETS.map(([c, l]) => `<a href="javascript:void 0" class="${AFF.onglet === c ? "on" : ""}" onclick="affOnglet('${c}')">${l}</a>`).join("");
+}
+function affOnglet(c) { AFF.onglet = c; AFF.releve = null; affOnglets(); affFiltres(); affCharger(); }
+function affFiltres() {
+  const z = document.getElementById("aff-filtres");
+  if (!z) return;
+  const { du, au } = affDates(), auj = affIso(new Date());
+  z.innerHTML = `
+    ${AFF.magasins.length > 1 ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin :</span>
+      ${AFF.magasins.map(m => `<button class="puce-claire dash-chip${AFF.magasin === m.code ? " on" : ""}" onclick="affChoisir('${echapperHTML(m.code)}')">${echapperHTML(m.nom || m.code)}</button>`).join("")}</div>`
+      : `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin : <b>${echapperHTML(affMag().nom || affMag().code)}</b> · affilié depuis le ${affJour(affMag().depuis)}</span></div>`}
+    ${AFF.onglet === "versements" ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Période :</span>
+      ${AFF_PERIODES.map(([c, l]) => `<button class="puce-claire dash-chip${AFF.periode === c ? " on" : ""}" onclick="affPeriode('${c}')">${l}</button>`).join("")}
+      <span class="pil-dates${AFF.periode === "perso" ? " on" : ""}">du <input type="date" id="aff-du" value="${du}" max="${auj}" onchange="affDatesPerso()">
+        au <input type="date" id="aff-au" value="${au}" max="${auj}" onchange="affDatesPerso()"></span>
+      <button class="puce-claire" onclick="affCharger()">↻ Actualiser</button>
+      <button class="puce-claire forte" onclick="affExporter()">Exporter en Excel</button></div>` : ""}`;
+}
+function affChoisir(code) { AFF.magasin = code; AFF.releve = null; affFiltres(); affCharger(); }
+function affPeriode(p) { AFF.periode = p; affFiltres(); affCharger(); }
+function affDatesPerso() {
+  const du = document.getElementById("aff-du")?.value, au = document.getElementById("aff-au")?.value;
+  if (!du || !au) return;
+  AFF.du = du; AFF.au = au; AFF.periode = "perso"; affFiltres(); affCharger();
+}
+const affErreur = e => `<div class="pil-vide">Chargement impossible : ${echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))}</div>`;
+function affCharger() {
+  if (AFF.onglet === "promos") return affChargerPromos();
+  if (AFF.onglet === "releves") return AFF.releve ? affOuvrirReleve(AFF.releve) : affChargerReleves();
+  return affChargerVersements();
+}
+
+/* ----- Versements : CA, montant dû, reste, par jour et par tranche ----- */
+async function affChargerVersements() {
+  const corps = document.getElementById("aff-corps");
+  if (!corps) return;
+  const { du, au } = affDates(), jeton = ++AFF.chargement;
+  corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
+  AFF.voirTout = false; AFF.filtreCat = null;
+  let d;
+  try { d = await api("/rest/v1/rpc/affil_synthese", { corps: { p_magasin: AFF.magasin, p_du: du, p_au: au } }); }
+  catch (e) { if (jeton === AFF.chargement) corps.innerHTML = affErreur(e); return; }
+  if (jeton !== AFF.chargement) return;
+  AFF.donnees = d;
+  affDessinerVersements();
+}
+function affDessinerVersements() {
+  const corps = document.getElementById("aff-corps"), d = AFF.donnees;
+  if (!corps || !d) return;
+  const t = d.total || {}, m = d.magasin, taux = Number(m.taux), reste = Number(t.ca_ht || 0) - Number(t.du_ht || 0);
+  const carte = (val, lib, note, cle) => `<div class="pil-kpi${cle ? " cle" : ""}"><div class="val">${val}</div><div class="lib">${lib}</div><div class="note">${note}</div></div>`;
+  const pasEncore = !d.admin && affIso(new Date()) < m.depuis;
+  if (pasEncore || (!(d.lignes || []).length && !Number(d.divers?.n))) {
+    corps.innerHTML = `<div class="pil-carte"><h2>${pasEncore ? "L'affiliation n'a pas encore commencé" : "Aucune vente sur cette période"}</h2>
+      <div class="pil-aide">${pasEncore ? `Les ventes sont suivies ici à partir du ${affJour(m.depuis)}. Le premier relevé sera celui du lundi suivant.`
+        : `Période du ${affJour(d.du)} au ${affJour(d.au)}. Les ventes de la veille arrivent chaque matin vers 7 h 30.`}</div></div>`;
+    return;
+  }
+  const lundi = (() => { const x = new Date(); x.setDate(x.getDate() + ((8 - x.getDay()) % 7 || 7)); return affJour(affIso(x)); })();
+  const tr = c => (d.tranches || []).find(x => x.cat === c);
+  corps.innerHTML = `
+    ${d.simulation ? `<div class="pil-carte forte"><h2>Simulation</h2><div class="pil-aide">Cette période commence avant le ${affJour(m.depuis)}, date de départ de l'affiliation. Rien n'est facturé : c'est ce que donnerait la règle sur ces ventes. Le magasin, lui, ne voit rien avant cette date.</div></div>` : ""}
+    <div class="pil-kpis">
+      ${carte(affEur(t.ca_ht), "CA hors taxes", `${affEur(t.ca_ttc)} TTC · ${pilNb(t.pieces)} pièces`)}
+      ${carte(affEur(t.du_ht), d.admin ? "À verser par le magasin (HT)" : "À verser à Footkorner (HT)", `${affEur(t.du_ttc)} TTC avec la TVA à ${Number(m.tva)} %`, true)}
+      ${carte(affEur(reste), d.admin ? "Reste au magasin (HT)" : "Ce qui vous reste (HT)", `<b>${affPct(reste, Number(t.ca_ht))}</b> de ${d.admin ? "son" : "votre"} CA`)}
+      ${AFF.periode === "semaine" ? carte(lundi, "Prochain relevé", "semaine du lundi au dimanche, à régler à réception")
+        : carte(affEur(t.surcout_hors_ht), "Coût des remises hors liste", "ce que ces remises ajoutent au montant à verser")}
+      ${d.admin ? carte(affEur(Number(t.du_ht || 0) - Number(t.cout || 0)), "Marge Footkorner (HT)", `prix d'achat ${affEur(t.cout)}${Number(t.sans_cout) ? ` · ${t.sans_cout} ligne(s) sans prix d'achat` : ""}`)
+        : carte(pilNb(d.divers?.n), "Ventes « DIVERS »", Number(d.divers?.n) ? `<b>${affEur(d.divers.ttc)}</b> TTC à régulariser` : "aucune, c'est parfait")}
+    </div>
+    ${Number(d.divers?.n) ? `<div class="pil-carte forte"><h2>${pilNb(d.divers.n)} vente${d.divers.n > 1 ? "s" : ""} « DIVERS » à régulariser</h2>
+      <div class="pil-aide">Ces ventes (${affEur(d.divers.ttc)} TTC) sont passées sans référence de produit : elles ne sont pas comptées dans le montant ci-dessus et doivent être corrigées dans Fastmag avec la vraie référence.
+        <a href="javascript:void 0" onclick="affFiltrer('divers')" style="color:var(--pil-accent)">Voir ces ventes</a></div></div>` : ""}
+    <div class="pil-carte"><h2>Par type de vente</h2>
+      <div class="pil-aide">Le montant à verser est de ${Math.round(taux * 100)} % du prix retenu, hors taxes. Le prix retenu est le plus élevé des deux : le prix vendu, ou le prix autorisé (celui de la liste des promos, sinon le prix de base).</div>
+      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th>
+        ${d.admin ? `<th class="num">Prix d'achat</th><th class="num">Marge FK</th>` : `<th class="num">Reste</th>`}</tr></thead><tbody>
+        ${["plein", "plus", "liste", "hors", "divers"].map(c => tr(c)).filter(Boolean).map(x => `<tr>
+          <td><a href="javascript:void 0" onclick="affFiltrer('${x.cat}')" style="color:inherit">${AFF_CATS[x.cat]}</a></td><td class="num">${pilNb(x.pieces)}</td><td class="num">${affEur(x.ca_ttc)}</td><td class="num">${affEur(x.ca_ht)}</td>
+          <td class="num">${x.cat === "divers" ? "à régulariser" : affEur(x.du_ht)}</td>
+          ${d.admin ? `<td class="num">${x.cat === "divers" ? "—" : affEur(x.cout)}</td><td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.du_ht || 0) - Number(x.cout || 0))}</td>`
+            : `<td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.ca_ht) - Number(x.du_ht || 0))}</td>`}</tr>`).join("")}
+      </tbody></table></div></div>
+    <div class="pil-carte"><h2>Jour par jour</h2>
+      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Jour</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">Reste HT</th><th class="num">« DIVERS » TTC</th></tr></thead><tbody>
+        ${(d.jours || []).map(j => `<tr><td>${new Date(j.jour + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</td>
+          <td class="num">${affEur(j.ca_ttc)}</td><td class="num">${affEur(j.ca_ht)}</td><td class="num">${affEur(j.du_ht)}</td>
+          <td class="num">${affEur(Number(j.ca_ht) - Number(j.divers_ttc) / (1 + Number(m.tva) / 100) - Number(j.du_ht))}</td><td class="num">${Number(j.divers_ttc) ? affEur(j.divers_ttc) : "—"}</td></tr>`).join("")}
+      </tbody></table></div></div>
+    <div class="pil-carte" id="aff-detail"></div>`;
+  affDessinerDetail();
+}
+function affFiltrer(cat) { AFF.filtreCat = AFF.filtreCat === cat ? null : cat; AFF.voirTout = false; affDessinerDetail(); document.getElementById("aff-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
+function affTableLignes(L, admin, tva, taux) {
+  return `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Jour</th><th>Ticket</th><th>Produit</th><th class="num">Qté</th><th class="num">Prix de base</th>
+    <th class="num">Prix autorisé</th><th class="num">Vendu</th><th>Type</th><th class="num">À verser HT</th>${admin ? `<th class="num">Prix d'achat</th>` : ""}</tr></thead><tbody>
+    ${L.map(l => `<tr class="${l.cat === "divers" ? "ko" : ""}"><td>${affJour(l.jour)}</td><td class="num">${l.vente}</td>
+      <td><b>${echapperHTML(l.reference)}</b>${l.taille ? " · " + echapperHTML(l.taille) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}</span></td>
+      <td class="num">${l.quantite}</td><td class="num">${l.base == null ? "—" : affEur(l.base)}</td><td class="num">${l.promo == null ? "—" : affEur(l.promo)}</td><td class="num">${affEur(l.paye)}</td>
+      <td>${AFF_CATS[l.cat] || l.cat}${l.cat === "hors" && l.base != null ? `<br><span style="color:var(--pil-rouge)">remise à votre charge : ${affEur(l.quantite * (Number(l.base) - Number(l.paye)) * taux / (1 + tva / 100))} HT</span>`.replace("à votre charge", admin ? "à la charge du magasin" : "à votre charge") : ""}</td>
+      <td class="num">${l.cat === "divers" ? "à régulariser" : affEur(l.du_ht)}</td>${admin ? `<td class="num">${l.cout == null ? "—" : affEur(l.cout)}</td>` : ""}</tr>`).join("")}
+  </tbody></table></div>`;
+}
+function affDessinerDetail() {
+  const z = document.getElementById("aff-detail"), d = AFF.donnees;
+  if (!z || !d) return;
+  const L = (d.lignes || []).filter(l => !AFF.filtreCat || l.cat === AFF.filtreCat), vues = AFF.voirTout ? L : L.slice(0, 60);
+  z.innerHTML = `<h2>Détail des ventes${AFF.filtreCat ? ` · ${AFF_CATS[AFF.filtreCat]}` : ""}</h2>
+    <div class="pil-aide">${pilNb(L.length)} ligne${L.length > 1 ? "s" : ""}. Une quantité négative est un retour : elle vient en déduction.
+      ${AFF.filtreCat ? `<a href="javascript:void 0" onclick="affFiltrer('${AFF.filtreCat}')" style="color:var(--pil-accent)">Voir toutes les ventes</a>` : ""}</div>
+    ${L.length ? affTableLignes(vues, d.admin, Number(d.magasin.tva), Number(d.magasin.taux)) : `<div class="pil-vide">Aucune vente de ce type.</div>`}
+    ${L.length > vues.length ? `<div style="margin-top:10px"><button class="puce-claire" onclick="AFF.voirTout = true; affDessinerDetail()">Voir les ${pilNb(L.length)} lignes</button></div>` : ""}`;
+}
+function affFeuilleLignes(L, admin) {
+  return { nom: "Détail des ventes", gras: [1], figer: 1, largeurs: [12, 10, 12, 18, 10, 34, 8, 12, 12, 12, 28, 14].concat(admin ? [14] : []),
+    lignes: [["Jour", "Heure", "Ticket", "Référence", "Taille", "Désignation", "Quantité", "Prix de base TTC", "Prix autorisé TTC", "Prix vendu TTC", "Type de vente", "À verser HT"].concat(admin ? ["Prix d'achat"] : []),
+      ...L.map(l => [affJour(l.jour), (l.heure || "").slice(0, 5), l.vente, l.reference, l.taille || "", l.designation || "", l.quantite, l.base ?? "", l.promo ?? "", l.paye ?? "", AFF_CATS[l.cat] || l.cat, l.cat === "divers" ? "" : l.du_ht]
+        .concat(admin ? [l.cout ?? ""] : []))] };
+}
+function affExporter() {
+  const d = AFF.donnees;
+  if (!d || !(d.lignes || []).length) { alert("Rien à exporter."); return; }
+  const t = d.total;
+  telechargerXlsx(`AFFILIE_${d.magasin.code}_${String(d.du).replace(/-/g, "")}_${String(d.au).replace(/-/g, "")}.xlsx`, [
+    { nom: "Synthèse", gras: [1], figer: 1, largeurs: [40, 12, 16, 16, 16],
+      lignes: [["Type de vente", "Pièces", "CA TTC", "CA HT", "À verser HT"],
+        ...(d.tranches || []).map(x => [AFF_CATS[x.cat] || x.cat, x.pieces, x.ca_ttc, x.ca_ht, x.cat === "divers" ? "" : x.du_ht]),
+        [], ["Total à verser HT", "", "", "", t.du_ht], [`TVA ${Number(d.magasin.tva)} %`, "", "", "", t.tva], ["Total TTC", "", "", "", t.du_ttc]] },
+    affFeuilleLignes(d.lignes, d.admin)]);
+}
+
+/* ----- Promos autorisées ----- */
+async function affChargerPromos() {
+  const corps = document.getElementById("aff-corps");
+  if (!corps) return;
+  const jeton = ++AFF.chargement;
+  corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
+  try { AFF.promos = await api("/rest/v1/rpc/affil_promos", { corps: { p_magasin: AFF.magasin } }) || []; }
+  catch (e) { if (jeton === AFF.chargement) corps.innerHTML = affErreur(e); return; }
+  if (jeton !== AFF.chargement) return;
+  affDessinerPromos();
+}
+function affDessinerPromos(message) {
+  const corps = document.getElementById("aff-corps"), P = AFF.promos || [], m = affMag();
+  if (!corps) return;
+  const etat = { en_cours: "En cours", a_venir: "À venir", terminee: "Terminée" }, perte = P.filter(p => p.a_perte && p.etat !== "terminee").length;
+  const bientot = P.filter(p => p.etat === "en_cours" && (new Date(p.au) - new Date()) / 86400000 <= 7).length;
+  corps.innerHTML = `
+    ${message ? `<div class="pil-carte forte"><div class="pil-aide" style="margin:0">${message}</div></div>` : ""}
+    ${estAdmin ? `<div class="pil-carte"><h2>Importer une liste de promos</h2>
+      <div class="pil-aide">Fichier Excel ou CSV, une ligne par produit, avec les colonnes <b>Référence</b>, <b>Prix autorisé</b> (TTC) ou <b>Remise %</b>, <b>Du</b>, <b>Au</b>, et <b>Note</b> si besoin.
+        Une ligne déjà présente pour la même référence et les mêmes dates est remplacée. ${perte ? `<b style="color:var(--pil-rouge)">${perte} promo(s) en cours ou à venir font vendre Footkorner sous son prix d'achat.</b>` : ""}</div>
+      <div class="dash-ligne"><input type="file" id="aff-fichier" accept=".xlsx,.csv,.txt">
+        <label class="compte-produits" style="margin:0"><input type="checkbox" id="aff-pour-tous" checked> valable pour tous les affiliés</label>
+        <button class="puce-claire forte" onclick="affImporterPromos()">Importer</button>
+        <button class="puce-claire" onclick="affModelePromos()">Télécharger le modèle</button></div></div>` : ""}
+    <div class="pil-carte"><h2>Promos autorisées</h2>
+      <div class="pil-aide">Sur ces produits, pendant ces dates, le montant à verser se calcule sur le prix autorisé. Vendu moins cher, le calcul reste sur le prix autorisé ; vendu plus cher, il se fait sur le prix vendu.
+        Tout autre produit remisé est calculé sur son prix de base.${bientot ? ` <b>${bientot} promo${bientot > 1 ? "s se terminent" : " se termine"} dans les 7 jours.</b>` : ""}</div>
+      ${P.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Produit</th><th class="num">Prix de base</th><th class="num">Prix autorisé</th><th class="num">Remise</th>
+        <th>Du</th><th>Au</th><th>État</th>${estAdmin ? `<th class="num">Prix d'achat</th><th class="num">Marge FK par pièce</th><th>Portée</th><th></th>` : ""}</tr></thead><tbody>
+        ${P.map(p => `<tr class="${estAdmin && p.a_perte && p.etat !== "terminee" ? "ko" : ""}" style="${p.etat === "terminee" ? "opacity:.55" : ""}">
+          <td><b>${echapperHTML(p.reference)}</b>${p.marque ? " · " + echapperHTML(p.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(p.designation || "")}${p.note ? " — " + echapperHTML(p.note) : ""}</span></td>
+          <td class="num">${p.base == null ? "—" : affEur(p.base)}</td><td class="num"><b>${affEur(p.prix_autorise)}</b></td><td class="num">${p.remise_pct == null ? "—" : "−" + p.remise_pct + " %"}</td>
+          <td>${affJour(p.du)}</td><td>${affJour(p.au)}</td><td>${etat[p.etat] || p.etat}</td>
+          ${estAdmin ? `<td class="num">${p.cout == null ? "—" : affEur(p.cout)}</td><td class="num">${p.marge_ht == null ? "—" : affEur(p.marge_ht)}${p.a_perte ? " · à perte" : ""}</td>
+            <td>${p.pour_tous ? "Tous" : echapperHTML(m?.nom || "")}</td><td><button class="puce-claire" onclick="affSupprimerPromo(${Number(p.id)}, this)">Retirer</button></td>` : ""}</tr>`).join("")}
+      </tbody></table></div>` : `<div class="pil-vide">Aucune promo autorisée pour l'instant : toute remise est calculée sur le prix de base.</div>`}</div>`;
+}
+function affDateFichier(v) {
+  if (v == null || v === "") return null;
+  if (typeof v === "number" || /^\d{5}(\.\d+)?$/.test(String(v))) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(Number(v)) * 86400000); return d.toISOString().slice(0, 10); }
+  const s = String(v).trim(); let m;
+  if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})/))) return `${m[1]}-${m[2]}-${m[3]}`;
+  if ((m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/))) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return null;
+}
+async function affImporterPromos() {
+  const f = document.getElementById("aff-fichier")?.files?.[0];
+  if (!f) { affDessinerPromos("Choisissez d'abord un fichier."); return; }
+  let lignes;
+  try {
+    if (/\.xlsx$/i.test(f.name)) lignes = (await lireXlsx(await f.arrayBuffer()))[0]?.lignes || [];
+    else { const t = await f.text(), brutes = t.replace(/^﻿/, "").split(/\r?\n/).filter(l => l.trim()); const sep = [";", "\t", ","].map(s => [s, (brutes[0] || "").split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+      lignes = brutes.map(l => l.split(sep).map(c => c.replace(/^"|"$/g, ""))); }
+  } catch (e) { affDessinerPromos("Fichier illisible : " + echapperHTML(e.message || "")); return; }
+  const norme = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z%]/g, "");
+  const tete = (lignes[0] || []).map(norme), col = (...noms) => tete.findIndex(c => noms.includes(c));
+  const iRef = col("reference", "ref"), iPrix = col("prixautorise", "prix"), iPct = col("remise%", "remise", "%"), iDu = col("du", "debut", "datedebut"), iAu = col("au", "fin", "datefin"), iNote = col("note", "commentaire");
+  if (iRef < 0 || (iPrix < 0 && iPct < 0) || iDu < 0 || iAu < 0) { affDessinerPromos("Colonnes attendues : Référence, Prix autorisé ou Remise %, Du, Au."); return; }
+  const nombre = v => { const n = parseFloat(String(v ?? "").replace(/\s|€|%/g, "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
+  const rows = lignes.slice(1).filter(l => String(l[iRef] ?? "").trim()).map(l => ({ reference: String(l[iRef]).trim(), prix_autorise: iPrix >= 0 ? nombre(l[iPrix]) : null,
+    remise_pct: iPct >= 0 ? nombre(l[iPct]) : null, du: affDateFichier(l[iDu]), au: affDateFichier(l[iAu]), note: iNote >= 0 ? String(l[iNote] ?? "") : "" }));
+  if (!rows.length) { affDessinerPromos("Aucune ligne à importer dans ce fichier."); return; }
+  try {
+    const r = await api("/rest/v1/rpc/affil_promos_importer", { corps: { p_rows: rows, p_magasin: document.getElementById("aff-pour-tous")?.checked ? null : AFF.magasin } });
+    const rej = r.rejets || [];
+    AFF.promos = await api("/rest/v1/rpc/affil_promos", { corps: { p_magasin: AFF.magasin } }) || [];
+    affDessinerPromos(`<b>${r.importees} promo${r.importees > 1 ? "s importées" : " importée"}.</b>${rej.length ? ` ${rej.length} ligne(s) refusée(s) : ` + rej.slice(0, 12).map(x => `${echapperHTML(x.reference || "?")} (${echapperHTML(x.motif || "")})`).join(", ") + (rej.length > 12 ? "…" : "") : ""}`);
+  } catch (e) { affDessinerPromos("Import impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); }
+}
+function affModelePromos() {
+  telechargerXlsx("MODELE_PROMOS_AFFILIES.xlsx", [{ nom: "Promos", gras: [1], figer: 1, largeurs: [20, 16, 12, 14, 14, 30],
+    lignes: [["Référence", "Prix autorisé", "Remise %", "Du", "Au", "Note"], ["EXEMPLE-001", 79.9, "", "01/12/2026", "15/12/2026", "prix autorisé TTC"], ["EXEMPLE-002", "", 20, "01/12/2026", "15/12/2026", "ou une remise en % du prix de base"]] }]);
+}
+async function affSupprimerPromo(id, bouton) {
+  if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = "Confirmer"; return; }
+  try { await api("/rest/v1/rpc/affil_promo_supprimer", { corps: { p_id: id } }); await affChargerPromos(); }
+  catch (e) { affDessinerPromos("Suppression impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); }
+}
+
+/* ----- Relevés hebdomadaires (l'historique des factures) ----- */
+async function affChargerReleves(message) {
+  const corps = document.getElementById("aff-corps");
+  if (!corps) return;
+  const jeton = ++AFF.chargement;
+  corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
+  try { AFF.releves = await api("/rest/v1/rpc/affil_releves_liste", { corps: { p_magasin: AFF.magasin } }) || []; }
+  catch (e) { if (jeton === AFF.chargement) corps.innerHTML = affErreur(e); return; }
+  if (jeton !== AFF.chargement) return;
+  const R = AFF.releves, du = R.reduce((s, r) => s + (r.statut !== "regle" ? Number(r.du_ttc || 0) : 0), 0);
+  const lundiPasse = (() => { const x = new Date(); x.setDate(x.getDate() - ((x.getDay() + 6) % 7) - 7); return affIso(x); })();
+  corps.innerHTML = `
+    ${message ? `<div class="pil-carte forte"><div class="pil-aide" style="margin:0">${message}</div></div>` : ""}
+    ${estAdmin ? `<div class="pil-carte"><h2>Figer un relevé</h2>
+      <div class="pil-aide">Le relevé prend la photo des ventes d'une semaine terminée, du lundi au dimanche. Une fois facturé, il ne se recalcule plus : une correction tardive passe sur la semaine suivante.</div>
+      <div class="dash-ligne"><span class="compte-produits" style="margin:0">Semaine commençant le lundi</span><input type="date" id="aff-semaine" value="${lundiPasse}" step="7">
+        <button class="puce-claire forte" onclick="affFiger(false)">Figer cette semaine</button><button class="puce-claire" onclick="affFiger(true)">Recalculer un relevé non facturé</button></div></div>` : ""}
+    <div class="pil-carte"><h2>Relevés</h2>
+      <div class="pil-aide">Un relevé par semaine, du lundi au dimanche. ${R.length ? `Reste à régler : <b>${affEur(du)} TTC</b>.` : ""}</div>
+      ${R.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Semaine</th><th class="num">Pièces</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">TTC</th>
+        <th class="num">« DIVERS »</th>${estAdmin ? `<th class="num">Marge FK</th>` : ""}<th>État</th><th>Facture</th><th>Réglé le</th><th></th></tr></thead><tbody>
+        ${R.map(r => `<tr class="${r.statut === "regle" ? "ok" : ""}"><td>du ${affJour(r.semaine_du)} au ${affJour(r.semaine_au)}</td><td class="num">${pilNb(r.pieces)}</td><td class="num">${affEur(r.ca_ht)}</td>
+          <td class="num"><b>${affEur(r.du_ht)}</b></td><td class="num">${affEur(r.du_ttc)}</td><td class="num">${Number(r.divers_n) ? `${r.divers_n} · ${affEur(r.divers_ttc)}` : "—"}</td>
+          ${estAdmin ? `<td class="num">${r.cout_ht == null ? "—" : affEur(Number(r.du_ht) - Number(r.cout_ht))}</td>` : ""}
+          <td>${AFF_STATUTS[r.statut] || r.statut}</td><td>${echapperHTML(r.numero_facture || "—")}${r.facture_le ? "<br>" + affJour(r.facture_le) : ""}</td><td>${affJour(r.regle_le)}</td>
+          <td><button class="puce-claire" onclick="affOuvrirReleve(${Number(r.id)})">Ouvrir</button></td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="pil-vide">Aucun relevé pour l'instant. Le premier arrive le lundi qui suit la première semaine d'affiliation.</div>`}</div>`;
+}
+async function affFiger(remplacer) {
+  const du = document.getElementById("aff-semaine")?.value;
+  if (!du) return;
+  try { const r = await api("/rest/v1/rpc/affil_releve_figer", { corps: { p_magasin: AFF.magasin, p_du: du, p_remplacer: remplacer } }); await affOuvrirReleve(r.id); }
+  catch (e) { affChargerReleves("Relevé non figé : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); }
+}
+async function affOuvrirReleve(id, message) {
+  const corps = document.getElementById("aff-corps");
+  if (!corps) return;
+  AFF.releve = id;
+  const jeton = ++AFF.chargement;
+  corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
+  let r;
+  try { r = await api("/rest/v1/rpc/affil_releve_detail", { corps: { p_id: id } }); }
+  catch (e) { if (jeton === AFF.chargement) corps.innerHTML = affErreur(e); return; }
+  if (jeton !== AFF.chargement) return;
+  AFF.releveDonnees = r;
+  const m = affMag(), tva = Number(m?.tva || 20), taux = Number(m?.taux || 0.65);
+  corps.innerHTML = `
+    <div style="margin:4px 0 12px"><a href="javascript:void 0" onclick="AFF.releve = null; affChargerReleves()" style="color:var(--pil-accent)">← Tous les relevés</a></div>
+    ${message ? `<div class="pil-carte forte"><div class="pil-aide" style="margin:0">${message}</div></div>` : ""}
+    <div class="pil-carte"><h2>Relevé de ${echapperHTML(r.nom || r.magasin)}, semaine du ${affJour(r.semaine_du)} au ${affJour(r.semaine_au)}</h2>
+      <div class="pil-aide">État : <b>${AFF_STATUTS[r.statut] || r.statut}</b>${r.numero_facture ? ` · facture ${echapperHTML(r.numero_facture)}` : ""}${r.regle_le ? ` · réglé le ${affJour(r.regle_le)}` : ""} · figé le ${affJour(r.fige_le)}</div>
+      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th></tr></thead><tbody>
+        ${(r.tranches || []).map(x => `<tr><td>${AFF_CATS[x.cat] || x.cat}</td><td class="num">${pilNb(x.pieces)}</td><td class="num">${affEur(x.ca_ttc)}</td><td class="num">${affEur(x.ca_ht)}</td><td class="num">${x.cat === "divers" ? "à régulariser" : affEur(x.du_ht)}</td></tr>`).join("")}
+        <tr><td><b>Total à verser HT</b></td><td></td><td></td><td></td><td class="num"><b>${affEur(r.du_ht)}</b></td></tr>
+        <tr><td>TVA ${tva} %</td><td></td><td></td><td></td><td class="num">${affEur(r.tva)}</td></tr>
+        <tr><td><b>Total TTC</b></td><td></td><td></td><td></td><td class="num"><b>${affEur(r.du_ttc)}</b></td></tr>
+      </tbody></table></div>
+      <div class="dash-ligne" style="margin-top:12px"><button class="puce-claire forte" onclick="affExporterReleve()">Exporter en Excel</button></div></div>
+    ${estAdmin ? `<div class="pil-carte"><h2>Suivi</h2>
+      <div class="dash-ligne"><label class="compte-produits" style="margin:0">État <select id="aff-r-statut">${Object.entries(AFF_STATUTS).map(([c, l]) => `<option value="${c}"${r.statut === c ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="compte-produits" style="margin:0">N° de facture <input type="text" id="aff-r-numero" value="${echapperHTML(r.numero_facture || "")}" maxlength="40"></label>
+        <label class="compte-produits" style="margin:0">Facturé le <input type="date" id="aff-r-facture" value="${r.facture_le || ""}"></label>
+        <label class="compte-produits" style="margin:0">Réglé le <input type="date" id="aff-r-regle" value="${r.regle_le || ""}"></label>
+        <button class="puce-claire forte" onclick="affEnregistrerReleve(${Number(r.id)})">Enregistrer</button></div></div>` : ""}
+    <div class="pil-carte"><h2>Détail des ventes</h2>${affTableLignes(r.lignes || [], false, tva, taux)}</div>`;
+}
+async function affEnregistrerReleve(id) {
+  const v = i => document.getElementById(i)?.value || null;
+  try { await api("/rest/v1/rpc/affil_releve_maj", { corps: { p_id: id, p_statut: v("aff-r-statut"), p_numero_facture: v("aff-r-numero"), p_facture_le: v("aff-r-facture"), p_regle_le: v("aff-r-regle") } });
+    await affOuvrirReleve(id, "Suivi enregistré."); }
+  catch (e) { await affOuvrirReleve(id, "Enregistrement impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); }
+}
+function affExporterReleve() {
+  const r = AFF.releveDonnees;
+  if (!r) return;
+  telechargerXlsx(`RELEVE_${r.magasin}_${String(r.semaine_du).replace(/-/g, "")}.xlsx`, [
+    { nom: "Relevé", gras: [1], figer: 1, largeurs: [40, 12, 16, 16, 16],
+      lignes: [["Type de vente", "Pièces", "CA TTC", "CA HT", "À verser HT"], ...(r.tranches || []).map(x => [AFF_CATS[x.cat] || x.cat, x.pieces, x.ca_ttc, x.ca_ht, x.cat === "divers" ? "" : x.du_ht]),
+        [], ["Total à verser HT", "", "", "", r.du_ht], ["TVA", "", "", "", r.tva], ["Total TTC", "", "", "", r.du_ttc], [], ["Facture", r.numero_facture || ""], ["Réglé le", r.regle_le ? affJour(r.regle_le) : ""]] },
+    affFeuilleLignes(r.lignes || [], false)]);
 }
 
 // Le menu n'apparaît que pour qui a au moins un magasin (droits calculés en SQL).
