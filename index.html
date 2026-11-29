@@ -14047,16 +14047,49 @@ function affDecTable() {
       ${th("stock_reseau", "Stock réseau", 1, "Toutes les boutiques, succursales et franchises")}${th("couv_reseau", "Couv. réseau", 1)}${th("stock_central", "Dépôt", 1)}
       ${th("lecture", "Lecture")}${th("promo_pct", "Remise", 1)}${th("remise_max", "Remise max", 1)}</tr></thead><tbody>
       ${vues.map(l => `<tr class="${l.promo_perte ? "ko" : ""}">
-        <td><input type="checkbox" ${D.coches.has(l.reference) ? "checked" : ""} onchange="affDecCocher(${l.i}, this.checked)" aria-label="Cocher ${echapperHTML(l.reference)}"></td><td class="pil-photo">${pilVignette(l)}</td>
-        <td><b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}${l.saison ? " · " + echapperHTML(l.saison) : ""}${l.famille ? " · " + echapperHTML(l.famille) : ""}</span></td>
+        <td><input type="checkbox" ${D.coches.has(l.reference) ? "checked" : ""} onchange="affDecCocher(${l.i}, this.checked)" aria-label="Cocher ${echapperHTML(l.reference)}"></td><td class="pil-photo" style="cursor:pointer" onclick="affDecOuvrir(${l.i})">${pilVignette(l)}</td>
+        <td style="cursor:pointer" onclick="affDecOuvrir(${l.i})" title="Voir le détail par taille"><span style="color:var(--pil-accent)">${D.ouvert === l.reference ? "▾" : "▸"}</span> <b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}${l.saison ? " · " + echapperHTML(l.saison) : ""}${l.famille ? " · " + echapperHTML(l.famille) : ""}</span></td>
         <td class="num">${l.base == null ? "—" : affEur(l.base)}</td><td class="num"><b>${pilNb(l.stock_mag)}</b></td><td class="num">${pilNb(l.v_mag)}</td><td class="num">${affDecRos(l.ros_mag)}</td><td class="num">${affDecSem(l.couv_mag)}</td>
         <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${affDecRos(l.ros_succ)}</td><td class="num">${affDecSem(l.couv_succ)}</td>
         <td class="num">${pilNb(l.stock_reseau)}</td><td class="num">${affDecSem(l.couv_reseau)}</td><td class="num">${l.stock_central ? pilNb(l.stock_central) : "—"}</td>
         <td>${AFF_DEC_LECTURES[l.lecture]}</td>
         <td class="num">${l.promo_pct == null ? "—" : `<b>−${l.promo_pct} %</b><br><span style="color:var(--pil-doux)">${l.promo_en_cours ? "jusqu'au " + affJour(l.promo_au) : "dès le " + affJour(l.promo_du)}${l.promo_pour_tous ? " · tous" : ""}</span>`}</td>
-        <td class="num">${l.remise_max == null ? "—" : l.remise_max <= 0 ? "aucune" : "−" + l.remise_max + " %"}</td></tr>`).join("")}
+        <td class="num">${l.remise_max == null ? "—" : l.remise_max <= 0 ? "aucune" : "−" + l.remise_max + " %"}</td></tr>${D.ouvert === l.reference ? `<tr><td colspan="17" style="background:var(--pil-surface2);padding:12px 16px">${affDecTailles(l)}</td></tr>` : ""}`).join("")}
       </tbody></table></div>` : `<div class="pil-vide">Aucune référence ne correspond à ces filtres.</div>`}
     ${L.length > vues.length ? `<div style="margin-top:10px"><button class="puce-claire" onclick="affDecEtat().voirTout = true; affDecTable()">Voir les ${pilNb(L.length)} références</button></div>` : ""}`;
+}
+// Détail par taille d'un produit : chargé au clic, gardé en mémoire tant que la période ne change pas.
+async function affDecOuvrir(i) {
+  const D = affDecEtat(), l = D.donnees.lignes[i];
+  if (!l) return;
+  if (D.ouvert === l.reference) { D.ouvert = null; affDecTable(); return; }
+  D.ouvert = l.reference; affDecTable();
+  if (l.tailles_detail && l.tailles_jours === D.donnees.jours) return;
+  try {
+    const r = await api("/rest/v1/rpc/affil_decision_tailles", { corps: { p_magasin: AFF.magasin, p_reference: l.reference, p_jours: D.donnees.jours } });
+    l.tailles_detail = (r.tailles || []).sort((a, b) => cleTaille(a.taille) - cleTaille(b.taille)); l.tailles_jours = D.donnees.jours; l.tailles_erreur = null;
+  } catch (e) { l.tailles_erreur = (e.donnees?.message || e.message || "").slice(0, 200); }
+  if (affDecEtat().ouvert === l.reference) affDecTable();
+}
+function affDecTailles(l) {
+  if (l.tailles_erreur) return `<div class="pil-vide">Détail indisponible : ${echapperHTML(l.tailles_erreur)}</div>`;
+  if (!l.tailles_detail || l.tailles_jours !== affDecEtat().donnees.jours) return `<div class="pil-vide">Chargement des tailles…</div>`;
+  const T = l.tailles_detail, sem = l.tailles_jours / 7, tot = c => T.reduce((s, t) => s + t[c], 0);
+  const couv = (st, v) => !st ? "—" : affDecSem(v > 0 ? st / (v / sem) : Infinity);
+  const nb = (n, fort) => n ? (fort ? `<b>${pilNb(n)}</b>` : pilNb(n)) : `<span style="color:var(--pil-doux)">·</span>`;
+  const rang = (lib, f, total) => `<tr><td>${lib}</td>${T.map(t => `<td class="num">${f(t)}</td>`).join("")}<td class="num" style="border-left:1px solid var(--pil-trait)">${total}</td></tr>`;
+  return `<div style="overflow-x:auto"><table class="pil-table" style="width:auto"><thead><tr><th>${echapperHTML(l.reference)} · par taille</th>${T.map(t => `<th class="num">${echapperHTML(t.taille || "—")}</th>`).join("")}<th class="num">Total</th></tr></thead><tbody>
+    ${rang("Stock du magasin", t => nb(t.stock_mag, true), nb(tot("stock_mag"), true))}
+    ${rang(`Ventes du magasin (${l.tailles_jours} j)`, t => nb(t.v_mag), nb(tot("v_mag")))}
+    ${rang("Couverture du magasin", t => couv(t.stock_mag, t.v_mag), couv(tot("stock_mag"), tot("v_mag")))}
+    ${rang("Stock des succursales", t => nb(t.stock_succ), nb(tot("stock_succ")))}
+    ${rang("Ventes des succursales", t => nb(t.v_succ), nb(tot("v_succ")))}
+    ${rang("Couverture des succursales", t => couv(t.stock_succ, t.v_succ), couv(tot("stock_succ"), tot("v_succ")))}
+    ${rang("Stock du réseau", t => nb(t.stock_reseau), nb(tot("stock_reseau")))}
+    ${rang("Ventes du réseau", t => nb(t.v_reseau), nb(tot("v_reseau")))}
+    ${rang("Couverture du réseau", t => couv(t.stock_reseau, t.v_reseau), couv(tot("stock_reseau"), tot("v_reseau")))}
+    ${rang("Stock du dépôt", t => nb(t.stock_central), nb(tot("stock_central")))}
+  </tbody></table></div>`;
 }
 async function affDecPoser(bouton) {
   const D = affDecEtat(), d = D.donnees, S = d.lignes.filter(l => D.coches.has(l.reference));
