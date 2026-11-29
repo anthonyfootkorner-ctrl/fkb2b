@@ -13998,7 +13998,7 @@ function affDessinerDecisions() {
       <div class="dash-ligne"><span class="compte-produits" style="margin:0">Raccourcis :</span>
         ${AFF_DEC_RAPIDES.map(([c, l]) => `<button class="puce-claire dash-chip${D.rapide === c ? " on" : ""}" onclick="affDecFiltre('rapide', '${c}')">${l}</button>`).join("")}</div>
     </div>
-    <div class="pil-carte forte" id="aff-dec-barre" style="position:sticky;top:8px;z-index:5"></div>
+    <div class="pil-carte forte" id="aff-dec-barre" style="position:sticky;top:66px;z-index:5"></div>
     <div class="pil-carte" id="aff-dec-table"></div>`;
   affDecBarre(); affDecTable();
 }
