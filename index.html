@@ -2305,10 +2305,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796059934"></script>
-<script src="imports.js?v=1796059934"></script>
-<script src="merch-shopify.js?v=1796059934"></script>
-<script src="moteur-merch.js?v=1796059934"></script>
+<script src="config.js?v=1796061084"></script>
+<script src="imports.js?v=1796061084"></script>
+<script src="merch-shopify.js?v=1796061084"></script>
+<script src="moteur-merch.js?v=1796061084"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -5893,11 +5893,11 @@ async function chargerDeadlinesPreco(campagne) {
   return PRECO_DEADLINES.parMarque;
 }
 /* Remise progressive par campagne (AH27 SP2000) : le palier atteint par le total HT du panier.
-   La remise retenue est la plus forte entre celle du compte et le palier — même règle côté
-   serveur (remise_precommande), qui fait foi à la transmission. */
+   Sur une campagne à paliers, la remise du compte ne s'applique PAS (décision d'Anthony du
+   30/11) — même règle côté serveur (remise_precommande), qui fait foi à la transmission. */
 let PRECO_PALIERS = [];
 const palierPreco = ht => PRECO_PALIERS.filter(p => ht >= p.seuil).reduce((m, p) => Math.max(m, p.remise), 0);
-const remisePreco = ht => Math.max(remiseCompte(), palierPreco(ht));
+const remisePreco = ht => PRECO_PALIERS.length ? palierPreco(ht) : remiseCompte();
 const prochainPalierPreco = ht => PRECO_PALIERS.find(p => p.seuil > ht && p.remise > remisePreco(ht)) || null;
 function texteRemisePreco(ht) {   // une ligne : remise atteinte, et ce qui manque pour la suivante
   if (!PRECO_PALIERS.length) return "";
@@ -7602,7 +7602,7 @@ async function rendreValidationPreco(campagne) {
   await chargerDeadlinesPreco(campagne);
   const remise = remisePreco(ht);
   const net = ht * (1 - remise / 100);
-  const parPalier = PRECO_PALIERS.length && palierPreco(ht) >= remise && palierPreco(ht) > remiseCompte();
+  const parPalier = PRECO_PALIERS.length > 0;
   PRECO_VALID_REMISE = remise;
   const societe = clientActif?.nom ? `${clientActif.id_fastmag ? clientActif.id_fastmag + ") " : ""}${clientActif.nom}` : "votre magasin";
   const verrou = precoVerrouillee(envoi);
