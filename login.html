@@ -71,6 +71,7 @@
 (function ouvrirDepuisLien() {
   const h = new URLSearchParams(location.hash.slice(1));
   const jeton = h.get("access_token");
+  if (!jeton && (h.get("error_code") || h.get("error_description"))) { location.replace("motdepasse.html" + location.hash); return; }
   if (!jeton) return;
   // invitation, réinitialisation ou confirmation d'adresse : la personne n'a pas encore
   // de mot de passe à elle, on l'emmène le choisir plutôt que d'ouvrir une session muette.
@@ -103,9 +104,8 @@ document.getElementById("lien-direct").addEventListener("click", async (e) => {
   }
   msg.textContent = "Envoi du lien…";
   try {
-    await api("/auth/v1/otp", { corps: {
-      email, create_user: false,
-      options: { email_redirect_to: location.href.split("#")[0] } } });
+    const retour = location.origin + location.pathname.replace(/[^/]*$/, "") + "login.html";
+    await api("/auth/v1/otp?redirect_to=" + encodeURIComponent(retour), { corps: { email, create_user: false } });
   } catch (err) { /* on ne révèle jamais si l'adresse existe */ }
   msg.innerHTML = "<b>Si un compte existe pour cette adresse</b>, un lien de connexion vient d'être envoyé. "
     + "Il est valable une heure.";
@@ -123,8 +123,9 @@ document.getElementById("oubli").addEventListener("click", async (e) => {
   }
   msg.textContent = "Envoi du lien…";
   try {
-    await api("/auth/v1/recover", { corps: {
-      email, redirect_to: location.href.replace(/login\.html.*$/, "motdepasse.html") } });
+    // l'adresse de retour se passe dans l'URL (dans le corps, le serveur l'ignore et renvoie à la racine du site)
+    const retour = location.origin + location.pathname.replace(/[^/]*$/, "") + "motdepasse.html";
+    await api("/auth/v1/recover?redirect_to=" + encodeURIComponent(retour), { corps: { email } });
   } catch (err) { /* on ne dit jamais si l'adresse existe */ }
   msg.innerHTML = "<b>Si un compte existe pour cette adresse</b>, un lien vient d'être envoyé. "
     + "Pensez à regarder dans les indésirables.";
