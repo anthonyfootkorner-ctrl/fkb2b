@@ -115,7 +115,7 @@ document.getElementById("lien-direct").addEventListener("click", async (e) => {
 document.getElementById("oubli").addEventListener("click", (e) => {
   e.preventDefault();
   try { sessionStorage.setItem("fkb2b-oubli-email", document.getElementById("email").value.trim()); } catch (err) { /* stockage indisponible */ }
-  location.href = "motdepasse.html";
+  location.href = "motdepasse.html?oubli=2";   // le paramètre évite de retomber sur une ancienne version gardée en mémoire
 });
 
 document.getElementById("formulaire").addEventListener("submit", async (e) => {

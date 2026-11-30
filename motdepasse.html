@@ -85,8 +85,8 @@
 
   <p class="note" id="message">Ce lien est personnel et à usage unique.</p>
   <p class="note" id="liens" style="margin-top:14px; display:none">
-    <a href="#" id="renvoyer" style="color:var(--gris); text-decoration:underline">Renvoyer un code</a>
-    &nbsp;·&nbsp;
+    <span id="renvoyer-bloc"><a href="#" id="renvoyer" style="color:var(--gris); text-decoration:underline">Renvoyer un code</a>
+    &nbsp;·&nbsp;</span>
     <a href="login.html" style="color:var(--gris); text-decoration:underline">Retour à la connexion</a></p>
 </form>
 <script src="config.js?v=1796049100"></script>
@@ -111,7 +111,7 @@ function montrer(m) {
     bloc.querySelectorAll("input, button").forEach(x => x.disabled = !oui);
   }
   $("liens").style.display = m === "jeton" ? "none" : "";
-  $("renvoyer").style.display = m === "code" ? "" : "none";
+  $("renvoyer-bloc").style.display = m === "code" ? "" : "none";
   $("sous").textContent = m === "email" ? "Mot de passe oublié" : m === "code" ? "Votre code et votre nouveau mot de passe" : $("sous").textContent;
   ($(m === "email" ? "email" : m === "code" ? "code" : "mdp")).focus();
 }
