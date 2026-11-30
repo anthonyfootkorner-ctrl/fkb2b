@@ -14275,7 +14275,7 @@ async function affTelechargerFacture(id) {
 }
 // Le fichier que Fastmag importe pour créer la commande à facturer : même format que les commandes B2B du portail
 // (26 colonnes, tabulations, ISO-8859-1). Une ligne par référence, taille et prix unitaire HT : un produit vendu
-// à deux prix dans la semaine donne deux lignes. Les retours nets ne peuvent pas y figurer (quantité négative).
+// à deux prix dans la semaine donne deux lignes. Les retours nets y figurent en quantité négative (décision du 30/11/2026).
 async function affFichierFastmag(id) {
   let f;
   try { f = await api("/rest/v1/rpc/affil_releve_fichier", { corps: { p_id: id } }); }
@@ -14297,11 +14297,12 @@ async function affFichierFastmag(id) {
   lien.download = `IMPORT_FASTMAG_AFFILIE_${f.magasin}_${sem}.txt`;
   lien.click();
   setTimeout(() => URL.revokeObjectURL(lien.href), 2000);
-  const ecart = Math.round((Number(f.total_fichier_ht) + Number(f.total_retours_ht) - Number(f.total_releve_ht)) * 100) / 100;
+  const dedans = f.retours_dans_fichier === true;
+  const ecart = Math.round((Number(f.total_fichier_ht) + (dedans ? 0 : Number(f.total_retours_ht)) - Number(f.total_releve_ht)) * 100) / 100;
   await affOuvrirReleve(id, `<b>Fichier généré : ${L.length} ligne${L.length > 1 ? "s" : ""}, ${affEur(f.total_fichier_ht)} HT</b>, commande ${echapperHTML(numero)} pour le client Fastmag ${echapperHTML(f.client)}.
-    ${R.length ? `<br><b style="color:var(--pil-rouge)">${R.length} retour${R.length > 1 ? "s" : ""} pour ${affEur(f.total_retours_ht)} HT ne sont pas dans le fichier</b> (une commande ne prend pas de quantité négative) : à passer en avoir dans Fastmag.
+    ${R.length ? `<br><b${dedans ? "" : ' style="color:var(--pil-rouge)"'}>${R.length} retour${R.length > 1 ? "s" : ""} pour ${affEur(f.total_retours_ht)} HT ${dedans ? "sont dans le fichier, en quantité négative" : "ne sont pas dans le fichier"}</b>${dedans ? " : vérifier que Fastmag les a bien repris." : " (une commande ne prend pas de quantité négative) : à passer en avoir dans Fastmag."}
       ${R.map(x => `${echapperHTML(x.reference)}${x.taille ? " " + echapperHTML(x.taille) : ""} × ${x.quantite} à ${affEur(x.pu)}`).join(" · ")}.` : ""}
-    <br>Fichier ${affEur(f.total_fichier_ht)}${R.length ? ` ${affEur(f.total_retours_ht)} de retours` : ""} = relevé ${affEur(f.total_releve_ht)} HT${ecart ? ` — <b style="color:var(--pil-rouge)">écart de ${affEur(ecart)} : ne pas importer, me prévenir</b>` : " : les totaux concordent"}.`);
+    <br>Fichier ${affEur(f.total_fichier_ht)}${R.length && !dedans ? ` ${affEur(f.total_retours_ht)} de retours` : ""} = relevé ${affEur(f.total_releve_ht)} HT${ecart ? ` — <b style="color:var(--pil-rouge)">écart de ${affEur(ecart)} : ne pas importer, me prévenir</b>` : " : les totaux concordent"}.`);
 }
 function affExporterReleve() {
   const r = AFF.releveDonnees;
