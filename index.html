@@ -2305,10 +2305,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796061084"></script>
-<script src="imports.js?v=1796061084"></script>
-<script src="merch-shopify.js?v=1796061084"></script>
-<script src="moteur-merch.js?v=1796061084"></script>
+<script src="config.js?v=1796061349"></script>
+<script src="imports.js?v=1796061349"></script>
+<script src="merch-shopify.js?v=1796061349"></script>
+<script src="moteur-merch.js?v=1796061349"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -7983,10 +7983,58 @@ async function retirerDuPanierPreco(reference) {
   if (!confirmerRetraitPreco(reference)) return;
   try { await effacerSaisieReference(reference); }
   catch (e) { alert("Impossible de retirer cette référence : " + (e.donnees?.message || e.message)); return; }
+  // un ajout automatique retiré par le magasin ne revient pas tout seul
+  if ((AJOUTS_AUTO_PRECO[PRECO_COURANTE] || []).some(r => r.reference === reference)) etatAjoutAutoPreco(reference, { retire: true });
   PRECO_PANIER.delete(reference);
   memoriserPanierPreco();
   rendrePanierPreco(PRECO_COURANTE);
   rafraichirPaniersPreco().catch(() => {});
+}
+
+/* Ajouts automatiques (AH27 SP2000, demande d'Anthony du 30/11) : dès que le panier compte
+   144 vestes Packable, le meuble d'implantation s'ajoute tout seul — un meuble par tranche de
+   144. Le magasin peut le retirer (il ne revient plus, sauf si les vestes repassent sous le
+   seuil puis le refranchissent) ou changer sa quantité à la main (on n'y touche plus). */
+const AJOUTS_AUTO_PRECO = {
+  "AH27 SP2000": [{ declencheur: /^PACKABLEJKT-/, seuil: 144, reference: "PACKABLEFIX", taille: "TU", livraison: "2027-07-01",
+                    libelle: "Meuble d'implantation Packable", unite: "vestes Packable" }],
+};
+const cleAjoutAutoPreco = reference => `fkb2b-preco-auto|${PRECO_PANIER_ID || ""}|${reference}`;
+function etatAjoutAutoPreco(reference, valeur) {   // lecture, ou écriture si valeur fournie (null = effacer)
+  try {
+    if (valeur === undefined) return JSON.parse(localStorage.getItem(cleAjoutAutoPreco(reference)) || "null");
+    if (valeur === null) localStorage.removeItem(cleAjoutAutoPreco(reference));
+    else localStorage.setItem(cleAjoutAutoPreco(reference), JSON.stringify(valeur));
+  } catch (e) { return null; }
+}
+async function ajoutsAutoPreco() {
+  const regles = AJOUTS_AUTO_PRECO[PRECO_COURANTE];
+  if (!regles || precoVerrouillee(panierActif()?.envoi)) return;
+  for (const r of regles) {
+    const n = Object.entries(PRECO_SAISIE).filter(([c]) => r.declencheur.test(c.split("|")[0]))
+      .reduce((s, [, q]) => s + (Number(q) || 0), 0);
+    const cible = Math.floor(n / r.seuil);
+    const actuel = Number(PRECO_SAISIE[cleSaisie(r.reference, r.taille, r.livraison)]) || 0;
+    const memo = etatAjoutAutoPreco(r.reference);
+    if (memo?.retire) { if (cible === 0) etatAjoutAutoPreco(r.reference, null); continue; }
+    if (actuel !== (memo?.auto ?? 0) && actuel !== 0) continue;   // quantité changée à la main
+    if (memo?.auto && actuel === 0) { etatAjoutAutoPreco(r.reference, { retire: true }); continue; }   // mis à 0 à la main
+    if (cible === actuel) continue;
+    await api("/rest/v1/rpc/enregistrer_precommande", { corps: {
+      p_campagne: PRECO_COURANTE, p_societe: clientActif?.id ?? null, p_reference: r.reference,
+      p_lignes: [{ taille: r.taille, livraison: r.livraison, quantite: cible }], p_panier: PRECO_PANIER_ID } });
+    const c = cleSaisie(r.reference, r.taille, r.livraison);
+    if (cible > 0) { PRECO_SAISIE[c] = cible; PRECO_PANIER.add(r.reference); etatAjoutAutoPreco(r.reference, { auto: cible }); }
+    else { delete PRECO_SAISIE[c]; PRECO_PANIER.delete(r.reference); etatAjoutAutoPreco(r.reference, null); }
+    memoriserPanierPreco();
+    // la sauvegarde part aussi quand on quitte la grille : ne redessiner que si on y est encore
+    if (location.hash.startsWith("#/preco-panier")) await rendrePanierPreco(PRECO_COURANTE);
+    const etat = document.getElementById("pp-etat");
+    if (etat) etat.textContent = cible > 0
+      ? `✓ ${r.libelle} ajouté automatiquement (${cible}) : ${n} ${r.unite} — retirable comme tout produit`
+      : `${r.libelle} retiré : moins de ${r.seuil} ${r.unite}`;
+    rafraichirPaniersPreco().catch(() => {});
+  }
 }
 
 let PRECO_COURBE = {};   // référence → { taille: pièces vendues } (courbe du réseau)
@@ -8195,6 +8243,7 @@ async function enregistrerPanierPrecoMaintenant(options = {}) {
     etat.textContent = `${auto ? "enregistré automatiquement" : "enregistré"} ✓ ${heure} — ${aEnvoyer.length} produit${aEnvoyer.length > 1 ? "s" : ""}`;
     if (!sauvegardeAutoEnAttente) travailNonEnregistre = false;
     rafraichirPaniersPreco().catch(() => {});
+    ajoutsAutoPreco().catch(e => { etat.textContent = "⚠ ajout automatique impossible : " + String(e.donnees?.message || e.message).slice(0, 120); });
   } catch (e) {
     travailNonEnregistre = true;
     etat.textContent = "⚠ non enregistré : " + String(e.donnees?.message || e.message).slice(0, 160) + " — réessayez avec ENREGISTRER";
