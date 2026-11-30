@@ -2305,10 +2305,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796049118"></script>
-<script src="imports.js?v=1796049118"></script>
-<script src="merch-shopify.js?v=1795775580"></script>
-<script src="moteur-merch.js?v=1795775580"></script>
+<script src="config.js?v=1796059934"></script>
+<script src="imports.js?v=1796059934"></script>
+<script src="merch-shopify.js?v=1796059934"></script>
+<script src="moteur-merch.js?v=1796059934"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -5884,9 +5884,26 @@ let PRECO_OBLIGATOIRES = new Map();   // référence → { ordre, note }
 let PRECO_DEADLINES = { campagne: null, parMarque: new Map() };
 async function chargerDeadlinesPreco(campagne) {
   if (PRECO_DEADLINES.campagne === campagne) return PRECO_DEADLINES.parMarque;
-  const lignes = await api(`/rest/v1/campagne_deadlines?campagne=eq.${encodeURIComponent(campagne)}&select=marque,deadline`).catch(() => []);
+  const [lignes, paliers] = await Promise.all([
+    api(`/rest/v1/campagne_deadlines?campagne=eq.${encodeURIComponent(campagne)}&select=marque,deadline`).catch(() => []),
+    api(`/rest/v1/campagne_remise_paliers?campagne=eq.${encodeURIComponent(campagne)}&select=seuil_ht,remise_pct&order=seuil_ht`).catch(() => []),
+  ]);
   PRECO_DEADLINES = { campagne, parMarque: new Map((lignes || []).map(l => [l.marque, l.deadline])) };
+  PRECO_PALIERS = (paliers || []).map(x => ({ seuil: Number(x.seuil_ht), remise: Number(x.remise_pct) }));
   return PRECO_DEADLINES.parMarque;
+}
+/* Remise progressive par campagne (AH27 SP2000) : le palier atteint par le total HT du panier.
+   La remise retenue est la plus forte entre celle du compte et le palier — même règle côté
+   serveur (remise_precommande), qui fait foi à la transmission. */
+let PRECO_PALIERS = [];
+const palierPreco = ht => PRECO_PALIERS.filter(p => ht >= p.seuil).reduce((m, p) => Math.max(m, p.remise), 0);
+const remisePreco = ht => Math.max(remiseCompte(), palierPreco(ht));
+const prochainPalierPreco = ht => PRECO_PALIERS.find(p => p.seuil > ht && p.remise > remisePreco(ht)) || null;
+function texteRemisePreco(ht) {   // une ligne : remise atteinte, et ce qui manque pour la suivante
+  if (!PRECO_PALIERS.length) return "";
+  const r = remisePreco(ht), suiv = prochainPalierPreco(ht);
+  return (r > 0 ? `remise <b>${pct(r)} %</b>` : "pas encore de remise")
+    + (suiv ? ` · plus que <b>${eur(suiv.seuil - ht)}</b> HT pour ${pct(suiv.remise)} %` : "");
 }
 const deadlineMarquePreco = m => (m && PRECO_DEADLINES.parMarque.get(m)) || PRECO_INFOS?.deadline || null;
 function etatDeadlinePreco(d) {   // { texte, ton } pour une date limite (AAAA-MM-JJ)
@@ -6828,6 +6845,7 @@ async function rendrePanierPreco(campagne) {
     <div class="preco-barre" style="position:sticky">
       <span><b id="pp-pieces">0</b> <span class="sous">pièces</span></span>
       <span><b id="pp-montant">0,00 €</b> <span class="sous">HT</span></span>
+      ${PRECO_PALIERS.length ? `<span class="sous" id="pp-remise" title="Remise progressive : ${PRECO_PALIERS.map(p => `${pct(p.remise)} % dès ${eur(p.seuil)} HT`).join(" · ")}"></span>` : ""}
       <span class="pp-rayons" id="pp-rayons"></span>
       <span class="sous" id="pp-etat">${verrou ? "validée — lecture seule" : ""}</span>
       ${verrou ? `<button class="btn-blanc" style="margin-left:auto" onclick="allerValiderPreco()">VOIR LE RÉCAPITULATIF →</button>`
@@ -7581,9 +7599,11 @@ async function rendreValidationPreco(campagne) {
     pieces += q; ht += m;
   }
   const dates = Object.keys(parDate).sort();
-  const remise = remiseCompte();
-  const net = ht * (1 - remise / 100);
   await chargerDeadlinesPreco(campagne);
+  const remise = remisePreco(ht);
+  const net = ht * (1 - remise / 100);
+  const parPalier = PRECO_PALIERS.length && palierPreco(ht) >= remise && palierPreco(ht) > remiseCompte();
+  PRECO_VALID_REMISE = remise;
   const societe = clientActif?.nom ? `${clientActif.id_fastmag ? clientActif.id_fastmag + ") " : ""}${clientActif.nom}` : "votre magasin";
   const verrou = precoVerrouillee(envoi);
   const pa = panierActif();
@@ -7633,10 +7653,13 @@ async function rendreValidationPreco(campagne) {
         </tbody>
         <tfoot>
           <tr><td>Total</td><td>${refs.size}</td><td><b>${pieces}</b></td><td class="num"><b>${eur(ht)}</b></td></tr>
-          ${remise > 0 ? `<tr class="remise"><td colspan="3">Remise compte ${pct(remise)} %</td><td class="num">− ${eur(ht - net)}</td></tr>
+          ${remise > 0 ? `<tr class="remise"><td colspan="3">${parPalier ? "Remise progressive" : "Remise compte"} ${pct(remise)} %</td><td class="num">− ${eur(ht - net)}</td></tr>
           <tr class="net"><td colspan="3">Net HT</td><td class="num"><b>${eur(net)}</b></td></tr>` : ""}
         </tfoot>
       </table>
+      ${PRECO_PALIERS.length && !verrou ? `<div class="valid-info">
+        <b>Remise progressive</b> sur le total HT du panier : ${PRECO_PALIERS.map(p => `${pct(p.remise)} % dès ${eur(p.seuil)}`).join(" · ")}.
+        Votre panier : ${eur(ht)} HT → ${texteRemisePreco(ht)}.</div>` : ""}
       ${verrou ? `<div id="preco-dupli"></div>` : `<div class="valid-conditions">
         <b>Conditions de précommande.</b> Les références, quantités, dates de livraison et prix ci-dessus sont ceux
         communiqués par le fournisseur à ce jour. Une précommande reste soumise à ses aléas, indépendants de Footkorner :
@@ -8101,6 +8124,8 @@ function majTotauxGrillePreco() {
   const p = document.getElementById("pp-pieces"), m = document.getElementById("pp-montant");
   if (p) p.textContent = pieces;
   if (m) m.textContent = eur(montant);
+  const zr = document.getElementById("pp-remise");
+  if (zr) zr.innerHTML = texteRemisePreco(montant);
 }
 
 /* On n'envoie que les produits dont la grille a bougé : une campagne peut compter
@@ -8267,7 +8292,7 @@ function feuillesBonDeCommande({ campagne, magasin, panier, numero, date, statut
     ["Date", date ? new Date(date).toLocaleString("fr-FR") : new Date().toLocaleString("fr-FR")],
     ["Pièces", totalPieces],
     ["Total HT", r2(totalHT)],
-    ...(remise > 0 ? [["Remise compte", `${remise} %`], ["Net HT", r2(totalHT * (1 - remise / 100))]] : []),
+    ...(remise > 0 ? [["Remise", `${remise} %`], ["Net HT", r2(totalHT * (1 - remise / 100))]] : []),
     [],
   ];
   const entete = ["Photo", "Nom du produit", "Article-Couleur", "Couleur", "Coloris fournisseur", "Catégorie", "Famille", "Livraison (CRD)",
@@ -8301,6 +8326,7 @@ function feuillesBonDeCommande({ campagne, magasin, panier, numero, date, statut
 }
 
 // La saisie en cours du panier ouvert (page de validation, avant transmission).
+let PRECO_VALID_REMISE = null;   // remise affichée sur la page de validation (palier compris)
 async function excelPrecoBrouillon() {
   const lignes = PRECO_VALID_LIGNES || [];
   if (!lignes.length) { alert("Rien à exporter : ce panier est vide."); return; }
@@ -8311,7 +8337,7 @@ async function excelPrecoBrouillon() {
   const pa = panierActif();
   telechargerXlsx(nomFichierExcel(PRECO_COURANTE, clientActif?.compte, pa?.nom, null),
     feuillesBonDeCommande({ campagne: PRECO_COURANTE, magasin: libelleMagasinExcel(clientActif), panier: pa?.nom,
-                            lignes, produits, remise: remiseCompte(), miniatures }));
+                            lignes, produits, remise: PRECO_VALID_REMISE ?? remiseCompte(), miniatures }));
   if (etat) etat.textContent = "Excel téléchargé ✓";
 }
 
