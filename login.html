@@ -65,7 +65,7 @@
     &nbsp;·&nbsp;
     <a href="#" id="oubli" style="color:var(--gris); text-decoration:underline">Mot de passe oublié ?</a></p>
 </form>
-<script src="config.js?v=1795775580"></script>
+<script src="config.js?v=1796049100"></script>
 <script>
 // Retour d'un lien de connexion (ou d'un lien reçu par e-mail) : la session arrive dans l'adresse.
 (function ouvrirDepuisLien() {
@@ -111,24 +111,11 @@ document.getElementById("lien-direct").addEventListener("click", async (e) => {
     + "Il est valable une heure.";
 });
 
-// Mot de passe oublié : Supabase envoie un lien qui ramène sur motdepasse.html.
-document.getElementById("oubli").addEventListener("click", async (e) => {
+// Mot de passe oublié : une page dédiée, où l'on reçoit un code par e-mail à taper sur place.
+document.getElementById("oubli").addEventListener("click", (e) => {
   e.preventDefault();
-  const msg = document.getElementById("message");
-  const email = document.getElementById("email").value.trim();
-  if (!email) {
-    msg.innerHTML = "<b>Saisissez d'abord votre e-mail</b>, puis recliquez sur le lien.";
-    document.getElementById("email").focus();
-    return;
-  }
-  msg.textContent = "Envoi du lien…";
-  try {
-    // l'adresse de retour se passe dans l'URL (dans le corps, le serveur l'ignore et renvoie à la racine du site)
-    const retour = location.origin + location.pathname.replace(/[^/]*$/, "") + "motdepasse.html";
-    await api("/auth/v1/recover?redirect_to=" + encodeURIComponent(retour), { corps: { email } });
-  } catch (err) { /* on ne dit jamais si l'adresse existe */ }
-  msg.innerHTML = "<b>Si un compte existe pour cette adresse</b>, un lien vient d'être envoyé. "
-    + "Pensez à regarder dans les indésirables.";
+  try { sessionStorage.setItem("fkb2b-oubli-email", document.getElementById("email").value.trim()); } catch (err) { /* stockage indisponible */ }
+  location.href = "motdepasse.html";
 });
 
 document.getElementById("formulaire").addEventListener("submit", async (e) => {

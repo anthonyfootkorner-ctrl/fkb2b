@@ -60,6 +60,20 @@
   <div class="logo">FKB2B</div>
   <div class="sous" id="sous">Choisissez votre mot de passe</div>
 
+  <!-- mot de passe oublié, étape 1 : l'adresse à laquelle envoyer le code -->
+  <div id="etape-email" style="display:none">
+    <label for="email">Votre e-mail</label>
+    <input id="email" type="email" autocomplete="username" placeholder="vous@boutique.fr" required>
+    <button type="submit" id="btn-email">RECEVOIR MON CODE</button>
+  </div>
+
+  <!-- étape 2 : le code reçu par e-mail -->
+  <div id="etape-code" style="display:none">
+    <label for="code">Code reçu par e-mail</label>
+    <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6 chiffres" required
+           pattern="[0-9 ]{6,12}" maxlength="12" style="letter-spacing:.3em; font-size:18px; text-align:center">
+  </div>
+
   <div id="champs">
     <label for="mdp">Nouveau mot de passe</label>
     <input id="mdp" type="password" autocomplete="new-password" placeholder="au moins 8 caractères" required minlength="8">
@@ -70,41 +84,62 @@
   </div>
 
   <p class="note" id="message">Ce lien est personnel et à usage unique.</p>
+  <p class="note" id="liens" style="margin-top:14px; display:none">
+    <a href="#" id="renvoyer" style="color:var(--gris); text-decoration:underline">Renvoyer un code</a>
+    &nbsp;·&nbsp;
+    <a href="login.html" style="color:var(--gris); text-decoration:underline">Retour à la connexion</a></p>
 </form>
-<script src="config.js?v=1787678529"></script>
+<script src="config.js?v=1796049100"></script>
 <script>
-// Le lien reçu par e-mail ramène ici avec une session temporaire dans l'adresse
-// (#access_token=…&type=invite|recovery). On s'en sert le temps de poser le mot de passe.
+/* Trois façons d'arriver ici :
+   - « jeton » : par le lien d'un e-mail (invitation, réinitialisation), la session temporaire est dans
+     l'adresse (#access_token=…&type=invite|recovery) ; il ne reste qu'à choisir le mot de passe ;
+   - « email » : mot de passe oublié — on saisit son adresse, un code part par e-mail ;
+   - « code »  : on tape ce code et le nouveau mot de passe sur cette même page, sans rien cliquer dans l'e-mail
+     (pas de redirection, pas de lien qu'un antispam ouvrirait avant la personne). */
 const msg = document.getElementById("message");
-const champs = document.getElementById("champs");
-let jetonTemporaire = null;
+const $ = id => document.getElementById(id);
+let jetonTemporaire = null, mode = "jeton", emailDemande = "";
+
+function montrer(m) {
+  mode = m;
+  const visibles = { email: ["etape-email"], code: ["etape-code", "champs"], jeton: ["champs"] }[m];
+  for (const id of ["etape-email", "etape-code", "champs"]) {
+    const bloc = $(id), oui = visibles.includes(id);
+    bloc.style.display = oui ? "" : "none";
+    // un champ « required » caché bloquerait l'envoi du formulaire : on le désactive
+    bloc.querySelectorAll("input, button").forEach(x => x.disabled = !oui);
+  }
+  $("liens").style.display = m === "jeton" ? "none" : "";
+  $("renvoyer").style.display = m === "code" ? "" : "none";
+  $("sous").textContent = m === "email" ? "Mot de passe oublié" : m === "code" ? "Votre code et votre nouveau mot de passe" : $("sous").textContent;
+  ($(m === "email" ? "email" : m === "code" ? "code" : "mdp")).focus();
+}
 
 (function lireLien() {
   const h = new URLSearchParams(location.hash.slice(1));
   const q = new URLSearchParams(location.search);
-  const erreur = h.get("error_description") || q.get("error_description");
+  const erreur = h.get("error_description") || q.get("error_description") || h.get("error_code");
+  try { $("email").value = sessionStorage.getItem("fkb2b-oubli-email") || ""; } catch (e) { /* stockage indisponible */ }
   if (erreur) {
-    champs.style.display = "none";
-    msg.innerHTML = "<b>Ce lien n'est plus valable.</b> Demandez-en un nouveau depuis la page de connexion "
-      + "ou à votre interlocuteur Footkorner.";
+    history.replaceState(null, "", location.pathname);
+    montrer("email");
+    msg.innerHTML = "<b>Ce lien n'est plus valable</b> (déjà utilisé ou expiré). Saisissez votre e-mail : vous recevrez un code à taper ici.";
     return;
   }
   jetonTemporaire = h.get("access_token");
   const type = h.get("type");
-  if (type === "recovery") document.getElementById("sous").textContent = "Nouveau mot de passe";
-  if (type === "signup") document.getElementById("sous").textContent = "Adresse confirmée — choisissez votre mot de passe";
-  if (!jetonTemporaire) {
-    // pas de jeton : la page a été ouverte directement
-    champs.style.display = "none";
-    msg.innerHTML = "<b>Ouvrez le lien reçu par e-mail.</b> Cette page ne s'utilise qu'à partir de celui-ci.";
-  }
-  const refresh = h.get("refresh_token");
-  if (jetonTemporaire) history.replaceState(null, "", location.pathname);
-  window.REFRESH_TEMPORAIRE = refresh;
+  if (type === "recovery") $("sous").textContent = "Nouveau mot de passe";
+  if (type === "signup") $("sous").textContent = "Adresse confirmée — choisissez votre mot de passe";
+  window.REFRESH_TEMPORAIRE = h.get("refresh_token");
+  if (jetonTemporaire) { history.replaceState(null, "", location.pathname); montrer("jeton"); return; }
+  // pas de jeton : c'est la page « Mot de passe oublié »
+  montrer("email");
+  msg.innerHTML = "Vous allez recevoir un <b>code</b> par e-mail, à saisir ici avec votre nouveau mot de passe.";
 })();
 
-const barre = document.getElementById("force");
-document.getElementById("mdp").addEventListener("input", (e) => {
+const barre = $("force");
+$("mdp").addEventListener("input", (e) => {
   const v = e.target.value;
   let score = 0;
   if (v.length >= 8) score++;
@@ -115,30 +150,88 @@ document.getElementById("mdp").addEventListener("input", (e) => {
   barre.firstElementChild.style.width = Math.min(score * 25, 100) + "%";
 });
 
-document.getElementById("formulaire").addEventListener("submit", async (e) => {
+async function appel(chemin, corps, methode, jeton) {
+  const rep = await fetch(FKB2B.url + chemin, {
+    method: methode || "POST",
+    headers: { "apikey": FKB2B.cle, "Content-Type": "application/json", ...(jeton ? { "Authorization": "Bearer " + jeton } : {}) },
+    body: JSON.stringify(corps),
+  });
+  const texte = await rep.text();
+  let donnees = null; try { donnees = texte ? JSON.parse(texte) : null; } catch (e) { donnees = { msg: texte }; }
+  if (!rep.ok) throw Object.assign(new Error(donnees?.msg || donnees?.message || rep.statusText), { statut: rep.status, code: donnees?.error_code || donnees?.code });
+  return donnees;
+}
+
+// Étape 1 : demander le code. Le serveur répond de la même façon que l'adresse existe ou non.
+async function demanderCode() {
+  const email = $("email").value.trim();
+  if (!email) { msg.innerHTML = "<b>Saisissez votre e-mail.</b>"; return; }
+  const retour = location.origin + location.pathname;
+  try {
+    await appel("/auth/v1/recover?redirect_to=" + encodeURIComponent(retour), { email });
+  } catch (err) {
+    if (err.statut === 429) {
+      msg.innerHTML = "<b>Un e-mail vient déjà de partir.</b> Attendez une minute avant d'en redemander un ; le dernier code reçu reste le bon.";
+      if (emailDemande !== email) return;
+    }
+    // toute autre erreur : on ne révèle rien, la personne verra bien si le code arrive
+  }
+  emailDemande = email;
+  try { sessionStorage.setItem("fkb2b-oubli-email", email); } catch (e) { /* stockage indisponible */ }
+  montrer("code");
+  if (!msg.innerHTML.includes("vient déjà de partir"))
+    msg.innerHTML = `<b>Si un compte existe pour ${email.replace(/[<>&"]/g, "")}</b>, un code vient d'être envoyé. `
+      + "Il est valable une heure. Pensez aux indésirables. Vous pouvez aussi cliquer sur le bouton de l'e-mail.";
+}
+
+async function enregistrerMotDePasse(mdp) {
+  const utilisateur = await appel("/auth/v1/user", { password: mdp }, "PUT", jetonTemporaire);
+  // la session temporaire devient la session du portail
+  localStorage.setItem("fkb2b-session", JSON.stringify({
+    access_token: jetonTemporaire, refresh_token: window.REFRESH_TEMPORAIRE,
+    expire_a: Math.floor(Date.now() / 1000) + (window.DUREE_TEMPORAIRE || 3600), email: utilisateur.email,
+  }));
+  try { sessionStorage.removeItem("fkb2b-oubli-email"); } catch (e) { /* stockage indisponible */ }
+  location.href = "index.html";
+}
+
+$("renvoyer").addEventListener("click", async (e) => { e.preventDefault(); $("email").value = emailDemande; await demanderCode(); });
+
+$("formulaire").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = document.getElementById("btn");
-  const mdp = document.getElementById("mdp").value, mdp2 = document.getElementById("mdp2").value;
+  if (mode === "email") {
+    const b = $("btn-email"); b.disabled = true; b.textContent = "ENVOI…";
+    await demanderCode();
+    b.disabled = mode !== "email"; b.textContent = "RECEVOIR MON CODE";
+    return;
+  }
+  const btn = $("btn");
+  const mdp = $("mdp").value, mdp2 = $("mdp2").value;
   if (mdp !== mdp2) { msg.innerHTML = "<b>Les deux mots de passe diffèrent.</b>"; return; }
   if (mdp.length < 8) { msg.innerHTML = "<b>Huit caractères minimum.</b>"; return; }
   btn.disabled = true; btn.textContent = "ENREGISTREMENT…";
   try {
-    const rep = await fetch(FKB2B.url + "/auth/v1/user", {
-      method: "PUT",
-      headers: { "apikey": FKB2B.cle, "Authorization": "Bearer " + jetonTemporaire,
-                 "Content-Type": "application/json" },
-      body: JSON.stringify({ password: mdp }),
-    });
-    if (!rep.ok) throw new Error((await rep.text()).slice(0, 200));
-    const utilisateur = await rep.json();
-    // la session temporaire devient la session du portail
-    localStorage.setItem("fkb2b-session", JSON.stringify({
-      access_token: jetonTemporaire, refresh_token: window.REFRESH_TEMPORAIRE,
-      expire_a: Math.floor(Date.now() / 1000) + 3600, email: utilisateur.email,
-    }));
-    location.href = "index.html";
+    if (mode === "code") {
+      // Étape 2 : le code prouve que la boîte mail est la sienne ; il ouvre une session temporaire
+      const code = $("code").value.replace(/\D/g, "");
+      let s;
+      try { s = await appel("/auth/v1/verify", { type: "recovery", email: emailDemande, token: code }); }
+      catch (err) {
+        msg.innerHTML = err.statut === 429 ? "<b>Trop d'essais.</b> Attendez quelques minutes."
+          : "<b>Code incorrect ou expiré.</b> Vérifiez les chiffres, ou cliquez sur « Renvoyer un code » : seul le dernier code reçu fonctionne.";
+        btn.disabled = false; btn.textContent = "ENREGISTRER ET ENTRER"; $("code").focus();
+        return;
+      }
+      jetonTemporaire = s.access_token; window.REFRESH_TEMPORAIRE = s.refresh_token; window.DUREE_TEMPORAIRE = s.expires_in;
+      montrer("jeton");            // le code est consommé : si le mot de passe est refusé, on ne le redemande pas
+      btn.disabled = true;
+    }
+    await enregistrerMotDePasse(mdp);
   } catch (err) {
-    msg.innerHTML = "<b>Enregistrement impossible.</b> Le lien a peut-être expiré — demandez-en un nouveau.";
+    msg.innerHTML = err.code === "same_password" ? "<b>C'est déjà votre mot de passe actuel.</b> Choisissez-en un autre, ou retournez à la connexion."
+      : err.code === "weak_password" ? "<b>Mot de passe refusé</b> : trop simple ou trop répandu. Choisissez-en un plus long."
+      : err.statut === 401 || err.statut === 403 ? "<b>La session du lien a expiré.</b> Redemandez un code depuis la page de connexion."
+      : "<b>Enregistrement impossible</b> (" + String(err.message || "").replace(/[<>&]/g, "").slice(0, 120) + ").";
     btn.disabled = false; btn.textContent = "ENREGISTRER ET ENTRER";
   }
 });
