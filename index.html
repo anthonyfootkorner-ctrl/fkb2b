@@ -542,6 +542,9 @@
   .table-valid td .sous { display: block; font-size: 11.5px; color: var(--encre2); margin-top: 6px; text-transform: capitalize; }
   .table-valid td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .table-valid tfoot td { border-top: 2px solid var(--encre); border-bottom: 0; font-weight: 600; }
+  body.vue-magasin #lien-backoffice, body.vue-magasin #lien-dashboard, body.vue-magasin #lien-affilie,
+  body.vue-magasin #lien-receptions { display: none !important; }
+  body.vue-magasin .staff-agir { border-color: #d9a441; color: #d9a441; }
   .table-valid tfoot tr.remise td { border-top: 0; color: #b8860b; font-weight: 500; }
   .table-valid tfoot tr.net td { border-top: 0; font-size: 16px; }
   .valid-conditions { margin-top: 26px; padding: 16px 18px; border-radius: 12px; background: #fff6e0;
@@ -2305,10 +2308,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796061699"></script>
-<script src="imports.js?v=1796061699"></script>
-<script src="merch-shopify.js?v=1796061699"></script>
-<script src="moteur-merch.js?v=1796061699"></script>
+<script src="config.js?v=1796062501"></script>
+<script src="imports.js?v=1796062501"></script>
+<script src="merch-shopify.js?v=1796062501"></script>
+<script src="moteur-merch.js?v=1796062501"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -2333,6 +2336,8 @@ let MES_SOCIETES = [], estAdmin = false;
 // Trois rôles internes se partagent le back-office : l'admin voit tout, le commercial
 // approuve les commandes, l'ADV les marque intégrées dans Fastmag.
 let MON_ROLE = null, MON_NOM = null, estStaff = false, peutApprouver = false, peutIntegrer = false;
+let VUE_MAGASIN = false;   // admin qui regarde le site comme un magasin (compte TEST…)
+const CLE_PANIER_AUTO = () => VUE_MAGASIN ? "fkb2b-panier-auto-vue-magasin" : "fkb2b-panier-auto";
 let travailNonEnregistre = false;
 window.addEventListener("beforeunload", e => {
   if (travailNonEnregistre) { e.preventDefault(); e.returnValue = ""; }
@@ -2469,7 +2474,14 @@ async function init() {
     try { memoStaff = localStorage.getItem("fkb2b-staff-societe"); } catch {}
     clientActif = internes.find(x => x.id === memoStaff) || { nom: titre, famille_tarifaire: "", id_fastmag: null, compte: "ADMIN" };
     rendreSelecteurStaff(titre, internes);
-    rafraichirFilesCommandes();
+    /* Vue magasin (demande d'Anthony du 30/11) : agir pour un compte de test (compte « TEST… »,
+       ex. TEST VUE SP2000) montre le site EXACTEMENT comme un magasin — plus de menus du personnel,
+       panier séparé. Seul le sélecteur reste, pour revenir. Le serveur, lui, voit toujours un admin. */
+    VUE_MAGASIN = /^TEST/i.test(clientActif.compte || "");
+    if (VUE_MAGASIN) {
+      document.body.classList.add("vue-magasin");
+      estStaff = false; estAdmin = false; peutApprouver = false; peutIntegrer = false;
+    } else rafraichirFilesCommandes();
   } else {
     const memo = localStorage.getItem("fkb2b-societe");
     clientActif = MES_SOCIETES.find(s => s.id === memo) || MES_SOCIETES[0]
@@ -2477,7 +2489,7 @@ async function init() {
     rendreSelecteurSociete();
   }
   // Arrivages : personnel et magasins Footkorner (succursales, franchisés) ; le serveur applique la même règle
-  document.getElementById("lien-receptions").style.display =
+  document.getElementById("lien-receptions").style.display = VUE_MAGASIN ? "none" :
     (estStaff || (MES_SOCIETES || []).some(x => RESEAU_PRECOMMANDES.includes((x.reseau || "").toUpperCase()))) ? "" : "none";
   const [produits, navigation] = await Promise.all([
     api("/rest/v1/rpc/catalogue", { corps: { limite: 300, p_societe: clientActif.id ?? null } }),
@@ -10350,7 +10362,7 @@ function sauvegardeAutoPanier() {
     lignes = [...panier.values()].map(l => ({ ref: l.produit.reference, taille: l.taille, qte: l.qte }));
     // une référence sans quantité se note avec une taille vide : elle revient après rechargement
     for (const ref of enAttente.keys()) lignes.push({ ref, taille: "", qte: 0 });
-    localStorage.setItem("fkb2b-panier-auto", JSON.stringify(lignes));
+    localStorage.setItem(CLE_PANIER_AUTO(), JSON.stringify(lignes));
   } catch (e) { return; /* stockage local indisponible */ }
 
   // et une copie côté serveur, pour retrouver son panier depuis un autre poste
@@ -10359,7 +10371,7 @@ function sauvegardeAutoPanier() {
 }
 
 async function enregistrerPanierServeur(lignes) {
-  if (!clientActif?.id) return;   // admin ou merch : pas de société à rattacher
+  if (!clientActif?.id || VUE_MAGASIN) return;   // admin, merch ou vue magasin : rien à rattacher
   try {
     await api("/rest/v1/paniers?user_id=eq." + monUserId(), { methode: "DELETE" });
     if (lignes.length) {
@@ -10379,6 +10391,7 @@ function basculer(id, ouvert) {
 const monUserId = () => JSON.parse(atob(sessionCourante().access_token.split(".")[1])).sub;
 
 async function sauverPanier() {
+  if (VUE_MAGASIN) { sauvegardeAutoPanier(); const b = document.getElementById("btn-sauver"); b.textContent = "Panier de test gardé sur ce poste ✓"; setTimeout(() => b.textContent = "Enregistrer le panier pour plus tard", 1800); return; }
   const lignes = [...panier.values()].map(l => ({ref: l.produit.reference, taille: l.taille, qte: l.qte}));
   for (const ref of enAttente.keys()) lignes.push({ ref, taille: "", qte: 0 });
   const b = document.getElementById("btn-sauver");
@@ -10396,8 +10409,8 @@ async function sauverPanier() {
 async function restaurerPanier() {
   try {
     // priorité au panier en cours (sauvegarde auto locale), sinon au panier enregistré en base
-    const auto = JSON.parse(localStorage.getItem("fkb2b-panier-auto") || "[]");
-    const rows = auto.length ? [{ lignes: auto }]
+    const auto = JSON.parse(localStorage.getItem(CLE_PANIER_AUTO()) || "[]");
+    const rows = (auto.length || VUE_MAGASIN) ? [{ lignes: auto }]
       : await api("/rest/v1/paniers?select=lignes&order=modifie_le.desc&limit=1");
     const lignes = rows[0]?.lignes || [];
     const manquantes = [...new Set(lignes.map(l => l.ref))].filter(r => !CONNUS.has(r));
@@ -10430,6 +10443,7 @@ async function restaurerPanier() {
 
 async function validerCommande() {
   if (!panierPretAValider()) return;
+  if (VUE_MAGASIN) { alert("Vue magasin (compte de test) : l'envoi de commande est désactivé. Revenez à votre compte pour commander."); return; }
   const btn = document.getElementById("btn-export");
   btn.disabled = true; btn.textContent = "VALIDATION…";
   const lignes = [...panier.values()].map(l => ({
@@ -10453,8 +10467,8 @@ async function validerCommande() {
 
     // Le client ne manipule jamais le fichier Fastmag ; l'admin peut le récupérer pour vérifier.
     if (estAdmin) genererFichier(r.numero);
-    localStorage.removeItem("fkb2b-panier-auto");
-    await api("/rest/v1/paniers?user_id=eq." + monUserId(), { methode: "DELETE" }).catch(() => {});
+    localStorage.removeItem(CLE_PANIER_AUTO());
+    if (!VUE_MAGASIN) await api("/rest/v1/paniers?user_id=eq." + monUserId(), { methode: "DELETE" }).catch(() => {});
     panier.clear();
     enAttente.clear();
     document.getElementById("cgv-ok").checked = false; // à recocher pour la commande suivante
