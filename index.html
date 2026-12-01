@@ -2332,10 +2332,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796127275"></script>
-<script src="imports.js?v=1796127275"></script>
-<script src="merch-shopify.js?v=1796127275"></script>
-<script src="moteur-merch.js?v=1796127275"></script>
+<script src="config.js?v=1796127629"></script>
+<script src="imports.js?v=1796127629"></script>
+<script src="merch-shopify.js?v=1796127629"></script>
+<script src="moteur-merch.js?v=1796127629"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -2516,7 +2516,14 @@ async function init() {
     VUE_MAGASIN = VUE_ADMIN_SP2000 || /^TEST/i.test(clientActif.compte || "");
     if (VUE_MAGASIN) {
       document.body.classList.add("vue-magasin");
-      if (VUE_ADMIN_SP2000) document.body.classList.add("vue-admin-sp2000");
+      if (VUE_ADMIN_SP2000) {
+        document.body.classList.add("vue-admin-sp2000");
+        const retour = Object.assign(document.createElement("button"), {
+          className: "puce", textContent: "← Vue administrateur", title: "Quitter la vue admin SP2000",
+          onclick: () => agirPourStaff("") });
+        retour.style.cssText = "border-color:#d9a441; color:#d9a441; margin-right:6px";
+        document.getElementById("btn-deconnexion").before(retour);
+      }
       estStaff = false; estAdmin = false; peutApprouver = false; peutIntegrer = false;
     } else rafraichirFilesCommandes();
   } else {
@@ -2741,7 +2748,9 @@ function rendreSelecteurSociete() {
       <div id="magasin-liste"></div>
       <div class="note">Les tarifs, l'historique et le fichier de commande suivent le magasin choisi.
         Le panier en cours est conservé et recalculé aux nouveaux prix.</div>
-      ${VUE_ADMIN_SP2000 ? `<button class="magasin-opt" style="color:#d9a441; font-weight:600" onclick="agirPourStaff('')">← Revenir en administrateur</button>` : ""}
+      ${VUE_ADMIN_SP2000 ? `<button type="button" onclick="agirPourStaff('')"
+        style="display:block; width:calc(100% - 16px); margin:8px; padding:11px; border:1px solid #d9a441; border-radius:8px;
+               background:transparent; color:#d9a441; font:inherit; font-size:13px; font-weight:600; cursor:pointer">← Revenir en administrateur</button>` : ""}
     </div>`;
 
   const btn = document.getElementById("magasin-btn");
