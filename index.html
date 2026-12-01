@@ -543,7 +543,7 @@
   .table-valid td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .table-valid tfoot td { border-top: 2px solid var(--encre); border-bottom: 0; font-weight: 600; }
   body.vue-magasin #lien-backoffice, body.vue-magasin #lien-dashboard, body.vue-magasin #lien-affilie,
-  body.vue-magasin #lien-receptions, body.vue-magasin #lien-prospects { display: none !important; }
+  body.vue-magasin #lien-receptions, body.vue-magasin:not(.vue-admin-sp2000) #lien-prospects { display: none !important; }
   .prospect-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end;
     background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 18px; max-width: 980px; }
   .prospect-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #666; }
@@ -2332,10 +2332,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796126726"></script>
-<script src="imports.js?v=1796126726"></script>
-<script src="merch-shopify.js?v=1796126726"></script>
-<script src="moteur-merch.js?v=1796126726"></script>
+<script src="config.js?v=1796127275"></script>
+<script src="imports.js?v=1796127275"></script>
+<script src="merch-shopify.js?v=1796127275"></script>
+<script src="moteur-merch.js?v=1796127275"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -2361,6 +2361,10 @@ let MES_SOCIETES = [], estAdmin = false;
 // approuve les commandes, l'ADV les marque intégrées dans Fastmag.
 let MON_ROLE = null, MON_NOM = null, estStaff = false, peutApprouver = false, peutIntegrer = false;
 let VUE_MAGASIN = false;   // admin qui regarde le site comme un magasin (compte TEST…)
+/* Vue admin SP2000 (demande d'Anthony 01/12) : l'admin voit le site comme JC — sélecteur des
+   magasins Sport 2000, page Prospects limitée au réseau Sport 2000, pas de menus du personnel. */
+let VUE_ADMIN_SP2000 = false;
+const CLE_SOCIETE = () => VUE_ADMIN_SP2000 ? "fkb2b-societe-vue-sp2000" : "fkb2b-societe";
 const CLE_PANIER_AUTO = () => VUE_MAGASIN ? "fkb2b-panier-auto-vue-magasin" : "fkb2b-panier-auto";
 let travailNonEnregistre = false;
 window.addEventListener("beforeunload", e => {
@@ -2496,14 +2500,23 @@ async function init() {
     const internes = estAdmin ? MES_SOCIETES.filter(x => (x.reseau || "").toUpperCase() === "FK SIEGE" || x.prospect) : [];
     let memoStaff = null;
     try { memoStaff = localStorage.getItem("fkb2b-staff-societe"); } catch {}
+    VUE_ADMIN_SP2000 = estAdmin && memoStaff === "VUE:SP2000";
+    if (VUE_ADMIN_SP2000) {
+      MES_SOCIETES = MES_SOCIETES.filter(x => (x.reseau || "").toUpperCase() === "SPORT 2000");
+      let memo = null; try { memo = localStorage.getItem(CLE_SOCIETE()); } catch {}
+      clientActif = MES_SOCIETES.find(x => x.id === memo) || MES_SOCIETES.find(x => !x.prospect) || MES_SOCIETES[0];
+      rendreSelecteurSociete();
+    } else {
     clientActif = internes.find(x => x.id === memoStaff) || { nom: titre, famille_tarifaire: "", id_fastmag: null, compte: "ADMIN" };
     rendreSelecteurStaff(titre, internes);
+    }
     /* Vue magasin (demande d'Anthony du 30/11) : agir pour un compte de test (compte « TEST… »,
        ex. TEST VUE SP2000) montre le site EXACTEMENT comme un magasin — plus de menus du personnel,
        panier séparé. Seul le sélecteur reste, pour revenir. Le serveur, lui, voit toujours un admin. */
-    VUE_MAGASIN = /^TEST/i.test(clientActif.compte || "");
+    VUE_MAGASIN = VUE_ADMIN_SP2000 || /^TEST/i.test(clientActif.compte || "");
     if (VUE_MAGASIN) {
       document.body.classList.add("vue-magasin");
+      if (VUE_ADMIN_SP2000) document.body.classList.add("vue-admin-sp2000");
       estStaff = false; estAdmin = false; peutApprouver = false; peutIntegrer = false;
     } else rafraichirFilesCommandes();
   } else {
@@ -2599,7 +2612,8 @@ function logoSuivant(img) {
 let TYPES_PROSPECT = [];
 async function activerLienProspects() {
   try { TYPES_PROSPECT = await api("/rest/v1/rpc/mes_types_prospect", { corps: {} }) || []; } catch { TYPES_PROSPECT = []; }
-  document.getElementById("lien-prospects").style.display = TYPES_PROSPECT.length && !VUE_MAGASIN ? "" : "none";
+  if (VUE_ADMIN_SP2000) TYPES_PROSPECT = TYPES_PROSPECT.filter(t => t.reseau === "SPORT 2000");
+  document.getElementById("lien-prospects").style.display = TYPES_PROSPECT.length && (!VUE_MAGASIN || VUE_ADMIN_SP2000) ? "" : "none";
 }
 
 async function rendreProspects() {
@@ -2612,9 +2626,10 @@ async function rendreProspects() {
       ${unSeul ? `<input type="hidden" name="reseau" value="${echapperHTML(TYPES_PROSPECT[0].reseau)}">`
         : `<label>Réseau<select name="reseau">${TYPES_PROSPECT.map(t =>
             `<option value="${echapperHTML(t.reseau)}">${echapperHTML(t.libelle)} · tarif ${echapperHTML(t.famille)}</option>`).join("")}</select></label>`}
-      <label>Nom du magasin *<input name="nom" required maxlength="60" placeholder="${unSeul ? "ex. Sport 2000 Brive" : "ex. Sport 2000 Brive"}" autocomplete="off"></label>
-      <label>Ville *<input name="ville" required maxlength="60" placeholder="ex. Brive" autocomplete="off"></label>
-      <label>Contact (facultatif)<input name="contact" maxlength="200" placeholder="nom, téléphone, e-mail" autocomplete="off"></label>
+      <label>Nom du magasin *<input name="nom" required maxlength="60" placeholder="ex. Sport 2000 Brive" autocomplete="off"></label>
+      <label>E-mail *<input name="email" type="email" required maxlength="120" placeholder="contact@magasin.fr" autocomplete="off"></label>
+      <label>Ville<input name="ville" maxlength="60" placeholder="facultatif" autocomplete="off"></label>
+      <label>Contact<input name="contact" maxlength="200" placeholder="nom, téléphone (facultatif)" autocomplete="off"></label>
       <button type="submit" id="prospect-creer">Créer et saisir la précommande →</button>
     </form>
     ${unSeul ? `<p style="color:#777; font-size:13px; margin-top:10px">Réseau ${echapperHTML(TYPES_PROSPECT[0].libelle)} · tarif ${echapperHTML(TYPES_PROSPECT[0].famille)}.</p>` : ""}
@@ -2626,7 +2641,8 @@ async function rendreListeProspects() {
   const zone = document.getElementById("prospects-liste");
   if (!zone) return;
   let liste = [];
-  try { liste = await api("/rest/v1/rpc/mes_prospects", { corps: {} }) || []; }
+  try { liste = (await api("/rest/v1/rpc/mes_prospects", { corps: {} }) || [])
+          .filter(p => !VUE_ADMIN_SP2000 || p.reseau === "SPORT 2000"); }
   catch (e) { zone.innerHTML = `<p style="color:#b00020">Liste indisponible : ${echapperHTML(e?.message || e)}</p>`; return; }
   if (!liste.length) { zone.innerHTML = `<p style="color:#777; margin-top:26px">Aucun prospect pour l'instant.</p>`; return; }
   const arg = v => JSON.stringify(v).replaceAll('"', "&quot;");
@@ -2634,8 +2650,8 @@ async function rendreListeProspects() {
       <th>Magasin</th><th class="masquable">Contact</th><th class="masquable">Créé</th>
       <th class="num">Pièces saisies</th><th class="num">Transmis</th><th></th></tr></thead><tbody>
     ${liste.map(p => `<tr>
-      <td><b>${echapperHTML(p.nom)}</b><br><span style="color:#777">${echapperHTML(p.ville || "")} · ${echapperHTML(p.reseau || "")} · ${echapperHTML(p.compte)}</span></td>
-      <td class="masquable">${echapperHTML(p.contact || "—")}</td>
+      <td><b>${echapperHTML(p.nom)}</b><br><span style="color:#777">${[p.ville, p.reseau, p.compte].filter(Boolean).map(echapperHTML).join(" · ")}</span></td>
+      <td class="masquable">${p.email ? `<a href="mailto:${echapperHTML(p.email)}">${echapperHTML(p.email)}</a>` : "—"}${p.contact ? `<br><span style="color:#777">${echapperHTML(p.contact)}</span>` : ""}</td>
       <td class="masquable">${p.cree_le ? new Date(p.cree_le).toLocaleDateString("fr-FR") : ""}<br><span style="color:#777">${echapperHTML(p.cree_par || "")}</span></td>
       <td class="num">${(p.pieces_saisies || 0).toLocaleString("fr-FR")}</td>
       <td class="num">${p.transmissions || 0}</td>
@@ -2651,7 +2667,8 @@ async function creerProspect(ev) {
   bouton.disabled = true;
   try {
     const r = await api("/rest/v1/rpc/creer_prospect", { corps: {
-      p_nom: f.get("nom"), p_ville: f.get("ville"), p_reseau: f.get("reseau"), p_contact: f.get("contact") || null } });
+      p_nom: f.get("nom"), p_email: f.get("email"), p_reseau: f.get("reseau"),
+      p_ville: f.get("ville") || null, p_contact: f.get("contact") || null } });
     if (!(r.campagnes || []).length)
       alert(`Prospect créé (${r.compte}), mais aucune campagne n'est ouverte à son réseau pour le moment.`);
     agirPourProspect(r.id);
@@ -2663,7 +2680,7 @@ async function creerProspect(ev) {
 
 /* On bascule sur le prospect comme sur un magasin, puis on entre dans les précommandes. */
 function agirPourProspect(id) {
-  try { localStorage.setItem(estStaff ? "fkb2b-staff-societe" : "fkb2b-societe", id); } catch {}
+  try { localStorage.setItem(VUE_ADMIN_SP2000 ? CLE_SOCIETE() : estStaff ? "fkb2b-staff-societe" : "fkb2b-societe", id); } catch {}
   history.replaceState(null, "", location.pathname + location.search + "#/precommandes");
   location.reload();
 }
@@ -2687,6 +2704,7 @@ function rendreSelecteurStaff(titre, internes) {
   zone.innerHTML = `<select class="staff-agir" title="Agir pour un compte interne : précommande, catalogue à ses tarifs"
       onchange="agirPourStaff(this.value)">
     <option value="">${echapperHTML(titre)}</option>
+    ${estAdmin ? `<option value="VUE:SP2000">Voir comme : admin SP2000 (JC)</option>` : ""}
     ${internes.map(x => `<option value="${x.id}"${x.id === clientActif.id ? " selected" : ""}>Agir pour : ${
       echapperHTML((x.prospect ? "PROSPECT · " : "") + (x.id_fastmag ? x.id_fastmag + ") " : "") + (x.nom || x.compte) + (x.prospect && x.ville ? " (" + x.ville + ")" : ""))}</option>`).join("")}
   </select>`;
@@ -2712,7 +2730,7 @@ function rendreSelecteurSociete() {
     <button class="magasin-btn" id="magasin-btn" aria-haspopup="listbox" aria-expanded="false"
             title="Changer de magasin">
       <span class="col">
-        <span class="sur">Magasin</span>
+        <span class="sur"${VUE_ADMIN_SP2000 ? ` style="color:#d9a441"` : ""}>${VUE_ADMIN_SP2000 ? "Vue admin SP2000 · magasin" : "Magasin"}</span>
         <span class="nom" id="magasin-nom"></span>
       </span>
       <span class="chevron">▼</span>
@@ -2723,6 +2741,7 @@ function rendreSelecteurSociete() {
       <div id="magasin-liste"></div>
       <div class="note">Les tarifs, l'historique et le fichier de commande suivent le magasin choisi.
         Le panier en cours est conservé et recalculé aux nouveaux prix.</div>
+      ${VUE_ADMIN_SP2000 ? `<button class="magasin-opt" style="color:#d9a441; font-weight:600" onclick="agirPourStaff('')">← Revenir en administrateur</button>` : ""}
     </div>`;
 
   const btn = document.getElementById("magasin-btn");
@@ -2779,7 +2798,7 @@ function echapperHTML(s) {
 async function changerSociete(id) {
   if (!id || id === clientActif?.id) return;
   clientActif = MES_SOCIETES.find(s => s.id === id);
-  localStorage.setItem("fkb2b-societe", id);
+  localStorage.setItem(CLE_SOCIETE(), id);
   majEtiquetteMagasin();
   // la précommande est propre à chaque magasin : la prochaine page préco relit tout
   PRECO_COURANTE = null; PRECO_SAISIE = {}; PRECO_PANIER = new Set(); PRECO_PANIERS = []; PRECO_PANIER_ID = null;
