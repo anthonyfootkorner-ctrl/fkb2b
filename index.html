@@ -543,7 +543,20 @@
   .table-valid td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .table-valid tfoot td { border-top: 2px solid var(--encre); border-bottom: 0; font-weight: 600; }
   body.vue-magasin #lien-backoffice, body.vue-magasin #lien-dashboard, body.vue-magasin #lien-affilie,
-  body.vue-magasin #lien-receptions { display: none !important; }
+  body.vue-magasin #lien-receptions, body.vue-magasin #lien-prospects { display: none !important; }
+  .prospect-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end;
+    background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 18px; max-width: 980px; }
+  .prospect-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: #666; }
+  .prospect-form input, .prospect-form select { font: inherit; font-size: 15px; padding: 10px 12px; border: 1px solid #d6d6d6; border-radius: 8px; text-transform: none; letter-spacing: 0; color: #111; }
+  .prospect-form button { padding: 12px 16px; border-radius: 8px; border: 0; background: #111; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .prospect-form button:disabled { opacity: .5; cursor: wait; }
+  .prospects-liste { width: 100%; max-width: 980px; border-collapse: collapse; margin-top: 26px; font-size: 14px; }
+  .prospects-liste th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #777; padding: 8px; border-bottom: 1px solid #ddd; }
+  .prospects-liste td { padding: 10px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  .prospects-liste .num { text-align: right; }
+  .prospects-liste button { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 6px; border: 1px solid #111; background: #fff; cursor: pointer; margin: 0 4px 4px 0; }
+  .prospects-liste button.plein { background: #111; color: #fff; }
+  @media (max-width: 700px) { .prospects-liste .masquable { display: none; } }
   body.vue-magasin .staff-agir { border-color: #d9a441; color: #d9a441; }
   .table-valid tfoot tr.remise td { border-top: 0; color: #b8860b; font-weight: 500; }
   .table-valid tfoot tr.net td { border-top: 0; font-size: 16px; }
@@ -1756,6 +1769,7 @@
     </div>
     <a href="#/affilie" id="lien-affilie" style="display:none">AFFILIÉ</a>
     <a href="#/receptions" id="lien-receptions" style="display:none">ARRIVAGES</a>
+    <a href="#/prospects" id="lien-prospects" style="display:none">PROSPECTS</a>
     <a href="#/compte">MON COMPTE</a>
     <div class="menu-deroulant" id="lien-backoffice" style="display:none">
       <a style="color:#d9a441">BACK OFFICE ▾</a>
@@ -2048,6 +2062,16 @@
   <section class="vue page-claire" id="vue-non-livrable"></section>
   <section class="vue" id="vue-valeur-stock"></section>
 
+  <section class="vue page-claire" id="vue-prospects">
+    <div class="col-tete">
+      <span class="fil" onclick="location.hash='#/'">&larr; ACCUEIL</span>
+      <h1>PROSPECTS</h1>
+      <div class="compte-produits">Créez un magasin en 10 secondes, sans Fastmag, et saisissez sa précommande tout de suite.
+        Il voit les campagnes ouvertes de son réseau, à ses tarifs. Il ne pourra être intégré dans Fastmag qu'une fois converti en client.</div>
+    </div>
+    <div id="prospects-contenu" style="margin: 0 22px 60px"></div>
+  </section>
+
   <section class="vue page-claire" id="vue-calendrier">
     <div class="col-tete">
       <span class="fil" onclick="location.hash='#/'">&larr; ACCUEIL</span>
@@ -2308,10 +2332,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796126279"></script>
-<script src="imports.js?v=1796126279"></script>
-<script src="merch-shopify.js?v=1796126279"></script>
-<script src="moteur-merch.js?v=1796126279"></script>
+<script src="config.js?v=1796126726"></script>
+<script src="imports.js?v=1796126726"></script>
+<script src="merch-shopify.js?v=1796126726"></script>
+<script src="moteur-merch.js?v=1796126726"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -2354,7 +2378,7 @@ const selection = new Map(); // saisie en cours sur la fiche ouverte : taille ->
    si deux magasins partagent encore l'étiquette, on ajoute de quoi les départager. */
 function etiquetteMagasin(s, liste) {
   liste = liste || MES_SOCIETES;
-  const base = (s.ville || "").trim() || s.nom || s.compte || "Magasin";
+  const base = (s.prospect ? "PROSPECT · " : "") + ((s.ville || "").trim() || s.nom || s.compte || "Magasin");
   const cle = x => ((x.ville || "").trim() || x.nom || x.compte || "Magasin");
   if (liste.filter(x => cle(x) === base).length < 2) return base;
   const nom = (s.nom || "").trim();
@@ -2425,7 +2449,7 @@ async function init() {
   let profil;
   try {
     [MES_SOCIETES, profil] = await Promise.all([
-      api("/rest/v1/societes?select=id,compte,id_fastmag,nom,ville,famille_tarifaire,remise,reseau&actif=eq.true&order=compte"),
+      api("/rest/v1/societes?select=id,compte,id_fastmag,nom,ville,famille_tarifaire,remise,reseau,prospect&actif=eq.true&order=compte"),
       api("/rest/v1/profils?select=role,nom&limit=1").then(r => r[0]).catch(() => null),
     ]);
   } catch (err) {
@@ -2469,7 +2493,7 @@ async function init() {
     /* Un admin peut « agir pour » un compte interne Footkorner (réseau FK SIEGE : WEB 164,
        FOOTKORNER 238…) pour y saisir une précommande comme un magasin (demande d'Anthony du
        19/11). Choix mémorisé sur le poste ; « Administrateur » revient à la vue toutes sociétés. */
-    const internes = estAdmin ? MES_SOCIETES.filter(x => (x.reseau || "").toUpperCase() === "FK SIEGE") : [];
+    const internes = estAdmin ? MES_SOCIETES.filter(x => (x.reseau || "").toUpperCase() === "FK SIEGE" || x.prospect) : [];
     let memoStaff = null;
     try { memoStaff = localStorage.getItem("fkb2b-staff-societe"); } catch {}
     clientActif = internes.find(x => x.id === memoStaff) || { nom: titre, famille_tarifaire: "", id_fastmag: null, compte: "ADMIN" };
@@ -2502,6 +2526,7 @@ async function init() {
   NAVIGATION = navigation;
   // le menu Précommandes n'apparaît que si une campagne est ouverte à ce magasin
   chargerMesCampagnes();
+  activerLienProspects();
   activerLienDashboard();
   activerLienAffilie();
   activerLienHebdo();
@@ -2567,6 +2592,95 @@ function logoSuivant(img) {
 /* ---------------- sélecteur de magasin (propriétaires multi-magasins) ---------------- */
 // Le magasin actif détermine les tarifs, l'historique de commandes et l'ID Fastmag
 // du fichier envoyé : il doit rester lisible en permanence, pas caché dans un menu.
+/* ---------------- prospects (demande d'Anthony 01/12) ----------------
+   Un magasin créé ici, sans Fastmag (compte PROSPECT0001…), pour saisir vite une précommande.
+   Admin : tous les réseaux ; JC (admin SP2000) : Sport 2000 seulement (table droits_prospects).
+   Intégration Fastmag bloquée côté serveur tant qu'il n'est pas converti en client. */
+let TYPES_PROSPECT = [];
+async function activerLienProspects() {
+  try { TYPES_PROSPECT = await api("/rest/v1/rpc/mes_types_prospect", { corps: {} }) || []; } catch { TYPES_PROSPECT = []; }
+  document.getElementById("lien-prospects").style.display = TYPES_PROSPECT.length && !VUE_MAGASIN ? "" : "none";
+}
+
+async function rendreProspects() {
+  const zone = document.getElementById("prospects-contenu");
+  if (!TYPES_PROSPECT.length) await activerLienProspects();
+  if (!TYPES_PROSPECT.length) { zone.innerHTML = `<p>Cette page est réservée aux administrateurs.</p>`; return; }
+  const unSeul = TYPES_PROSPECT.length === 1;
+  zone.innerHTML = `
+    <form class="prospect-form" id="prospect-form" onsubmit="creerProspect(event)">
+      ${unSeul ? `<input type="hidden" name="reseau" value="${echapperHTML(TYPES_PROSPECT[0].reseau)}">`
+        : `<label>Réseau<select name="reseau">${TYPES_PROSPECT.map(t =>
+            `<option value="${echapperHTML(t.reseau)}">${echapperHTML(t.libelle)} · tarif ${echapperHTML(t.famille)}</option>`).join("")}</select></label>`}
+      <label>Nom du magasin *<input name="nom" required maxlength="60" placeholder="${unSeul ? "ex. Sport 2000 Brive" : "ex. Sport 2000 Brive"}" autocomplete="off"></label>
+      <label>Ville *<input name="ville" required maxlength="60" placeholder="ex. Brive" autocomplete="off"></label>
+      <label>Contact (facultatif)<input name="contact" maxlength="200" placeholder="nom, téléphone, e-mail" autocomplete="off"></label>
+      <button type="submit" id="prospect-creer">Créer et saisir la précommande →</button>
+    </form>
+    ${unSeul ? `<p style="color:#777; font-size:13px; margin-top:10px">Réseau ${echapperHTML(TYPES_PROSPECT[0].libelle)} · tarif ${echapperHTML(TYPES_PROSPECT[0].famille)}.</p>` : ""}
+    <div id="prospects-liste"><p style="color:#777; margin-top:26px">Chargement des prospects…</p></div>`;
+  rendreListeProspects();
+}
+
+async function rendreListeProspects() {
+  const zone = document.getElementById("prospects-liste");
+  if (!zone) return;
+  let liste = [];
+  try { liste = await api("/rest/v1/rpc/mes_prospects", { corps: {} }) || []; }
+  catch (e) { zone.innerHTML = `<p style="color:#b00020">Liste indisponible : ${echapperHTML(e?.message || e)}</p>`; return; }
+  if (!liste.length) { zone.innerHTML = `<p style="color:#777; margin-top:26px">Aucun prospect pour l'instant.</p>`; return; }
+  const arg = v => JSON.stringify(v).replaceAll('"', "&quot;");
+  zone.innerHTML = `<table class="prospects-liste"><thead><tr>
+      <th>Magasin</th><th class="masquable">Contact</th><th class="masquable">Créé</th>
+      <th class="num">Pièces saisies</th><th class="num">Transmis</th><th></th></tr></thead><tbody>
+    ${liste.map(p => `<tr>
+      <td><b>${echapperHTML(p.nom)}</b><br><span style="color:#777">${echapperHTML(p.ville || "")} · ${echapperHTML(p.reseau || "")} · ${echapperHTML(p.compte)}</span></td>
+      <td class="masquable">${echapperHTML(p.contact || "—")}</td>
+      <td class="masquable">${p.cree_le ? new Date(p.cree_le).toLocaleDateString("fr-FR") : ""}<br><span style="color:#777">${echapperHTML(p.cree_par || "")}</span></td>
+      <td class="num">${(p.pieces_saisies || 0).toLocaleString("fr-FR")}</td>
+      <td class="num">${p.transmissions || 0}</td>
+      <td><button class="plein" onclick="agirPourProspect(${arg(p.id)})">Saisir →</button>${estAdmin
+        ? `<button onclick="convertirProspect(${arg(p.id)}, ${arg(p.nom)})">Convertir en client</button>` : ""}</td>
+    </tr>`).join("")}</tbody></table>`;
+}
+
+async function creerProspect(ev) {
+  ev.preventDefault();
+  const f = new FormData(ev.target);
+  const bouton = document.getElementById("prospect-creer");
+  bouton.disabled = true;
+  try {
+    const r = await api("/rest/v1/rpc/creer_prospect", { corps: {
+      p_nom: f.get("nom"), p_ville: f.get("ville"), p_reseau: f.get("reseau"), p_contact: f.get("contact") || null } });
+    if (!(r.campagnes || []).length)
+      alert(`Prospect créé (${r.compte}), mais aucune campagne n'est ouverte à son réseau pour le moment.`);
+    agirPourProspect(r.id);
+  } catch (e) {
+    alert("Création impossible : " + (e?.donnees?.message || e?.message || e));
+    bouton.disabled = false;
+  }
+}
+
+/* On bascule sur le prospect comme sur un magasin, puis on entre dans les précommandes. */
+function agirPourProspect(id) {
+  try { localStorage.setItem(estStaff ? "fkb2b-staff-societe" : "fkb2b-societe", id); } catch {}
+  history.replaceState(null, "", location.pathname + location.search + "#/precommandes");
+  location.reload();
+}
+
+async function convertirProspect(id, nom) {
+  const compte = prompt(`Convertir « ${nom} » en client.\n\nCompte client Fastmag (CompteClient, ex. SPORT2000BRIVE) :`);
+  if (!compte) return;
+  const code = prompt("Code client Fastmag (numéro) :");
+  if (!code) return;
+  try {
+    const r = await api("/rest/v1/rpc/convertir_prospect", { corps: { p_societe: id, p_compte: compte.trim(), p_id_fastmag: code.trim() } });
+    alert(r.fusion ? "Ce client existait déjà dans le portail : la précommande du prospect lui a été transférée."
+                   : "Prospect converti : il garde sa précommande et peut maintenant être intégré.");
+    rendreListeProspects();
+  } catch (e) { alert("Conversion impossible : " + (e?.donnees?.message || e?.message || e)); }
+}
+
 function rendreSelecteurStaff(titre, internes) {
   const zone = document.getElementById("societe-nom");
   if (!internes.length) { zone.textContent = titre; return; }
@@ -2574,7 +2688,7 @@ function rendreSelecteurStaff(titre, internes) {
       onchange="agirPourStaff(this.value)">
     <option value="">${echapperHTML(titre)}</option>
     ${internes.map(x => `<option value="${x.id}"${x.id === clientActif.id ? " selected" : ""}>Agir pour : ${
-      echapperHTML((x.id_fastmag ? x.id_fastmag + ") " : "") + (x.nom || x.compte))}</option>`).join("")}
+      echapperHTML((x.prospect ? "PROSPECT · " : "") + (x.id_fastmag ? x.id_fastmag + ") " : "") + (x.nom || x.compte) + (x.prospect && x.ville ? " (" + x.ville + ")" : ""))}</option>`).join("")}
   </select>`;
 }
 function agirPourStaff(id) {
@@ -2883,6 +2997,9 @@ function router() {
   } else if (route === "preco-produit") {
     document.getElementById("vue-preco-produit").classList.add("active");
     rendreProduitPreco(decodeURIComponent(args[0] || ""), decodeURIComponent(args[1] || ""));
+  } else if (route === "prospects") {
+    document.getElementById("vue-prospects").classList.add("active");
+    rendreProspects();
   } else if (route === "calendrier") {
     document.getElementById("vue-calendrier").classList.add("active");
     rendreCalendrier();
