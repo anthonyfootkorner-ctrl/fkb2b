@@ -14208,7 +14208,9 @@ async function affChargerReleves(message) {
     ${affG() ? `<div class="pil-carte"><h2>Figer un relevé</h2>
       <div class="pil-aide">Le relevé prend la photo des ventes d'une semaine terminée, du lundi au dimanche. Une fois facturé, il ne se recalcule plus : une correction tardive passe sur la semaine suivante.</div>
       <div class="dash-ligne"><span class="compte-produits" style="margin:0">Semaine commençant le lundi</span><input type="date" id="aff-semaine" value="${lundiPasse}" step="7">
-        <button class="puce-claire forte" onclick="affFiger(false)">Figer cette semaine</button><button class="puce-claire" onclick="affFiger(true)">Recalculer un relevé non facturé</button></div></div>` : ""}
+        <button class="puce-claire forte" onclick="affFiger(false)">Figer cette semaine</button><button class="puce-claire" onclick="affFiger(true)">Recalculer un relevé non facturé</button>
+        <button class="puce-claire" onclick="affControler(this)" title="Rejoue tous les contrôles sur la semaine choisie, pour chaque magasin affilié">Contrôler la semaine</button></div>
+      <div id="aff-controle"></div></div>` : ""}
     <div class="pil-carte"><h2>Relevés</h2>
       <div class="pil-aide">Un relevé par semaine, du lundi au dimanche. ${R.length ? `Reste à régler : <b>${affEur(du)} TTC</b>.` : ""}</div>
       ${R.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Semaine</th><th class="num">Pièces</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">TTC</th>
@@ -14219,6 +14221,28 @@ async function affChargerReleves(message) {
           <td>${AFF_STATUTS[r.statut] || r.statut}</td><td>${echapperHTML(r.numero_facture || "—")}${r.facture_le ? "<br>" + affJour(r.facture_le) : ""}${r.a_pdf ? `<br><a href="javascript:void 0" onclick="affTelechargerFacture(${Number(r.id)})" style="color:var(--pil-accent)">PDF</a>` : ""}</td><td>${affJour(r.regle_le)}</td>
           <td><button class="puce-claire" onclick="affOuvrirReleve(${Number(r.id)})">Ouvrir</button></td></tr>`).join("")}
       </tbody></table></div>` : `<div class="pil-vide">Aucun relevé pour l'instant. Le premier arrive le lundi qui suit la première semaine d'affiliation.</div>`}</div>`;
+}
+// Contrôle automatique d'une semaine, pour tous les magasins affiliés ouverts à ce compte : ventes reçues, CA,
+// montant dû recalculé à part, DIVERS, retours, prix inhabituels, fichier Fastmag. Le calcul est fait en base (affil_controles).
+async function affControler(bouton) {
+  const du = document.getElementById("aff-semaine")?.value, z = document.getElementById("aff-controle");
+  if (!du || !z) return;
+  bouton.disabled = true; z.innerHTML = `<div class="pil-aide" style="margin:12px 0 0">Contrôle en cours…</div>`;
+  const R = [];
+  for (const m of AFF.magasins) {
+    try { R.push(await api("/rest/v1/rpc/affil_controles", { corps: { p_magasin: m.code, p_du: du } })); }
+    catch (e) { R.push({ nom: m.nom, magasin: m.code, verdict: "bloquant", controles: [{ etat: "bloquant", titre: "Contrôle impossible", detail: (e.donnees?.message || e.message || "").slice(0, 200) }] }); }
+  }
+  bouton.disabled = false;
+  const coul = { ok: "var(--pil-vert, #1a7f4b)", info: "var(--pil-doux)", alerte: "#b86a00", bloquant: "var(--pil-rouge)" };
+  const mot = { ok: "Bon", info: "À savoir", alerte: "À regarder", bloquant: "Bloquant" };
+  const verdict = { ok: "Tout est bon", alerte: "Bon, avec des points à regarder", bloquant: "À ne pas facturer en l'état" };
+  const bons = R.filter(r => r.verdict === "ok").length;
+  z.innerHTML = `<div class="pil-aide" style="margin:14px 0 6px"><b>Semaine du ${affJour(du)} : ${bons === R.length ? "tout est bon pour " + (R.length > 1 ? "les " + R.length + " magasins" : "le magasin") : `${R.filter(r => r.verdict === "bloquant").length} magasin(s) bloqué(s), ${R.filter(r => r.verdict === "alerte").length} avec des points à regarder, ${bons} sans remarque`}.</b></div>
+    ${R.map(r => `<div style="border-top:1px solid var(--pil-trait);padding:10px 0">
+      <div style="margin-bottom:6px"><b>${echapperHTML(r.nom || r.magasin)}</b> — <b style="color:${coul[r.verdict] || coul.info}">${verdict[r.verdict] || echapperHTML(r.verdict)}</b></div>
+      <table class="pil-table"><tbody>${(r.controles || []).map(c => `<tr><td style="white-space:nowrap;color:${coul[c.etat] || coul.info}"><b>${mot[c.etat] || echapperHTML(c.etat)}</b></td>
+        <td style="white-space:nowrap">${echapperHTML(c.titre)}</td><td>${echapperHTML(c.detail)}</td></tr>`).join("")}</tbody></table></div>`).join("")}`;
 }
 async function affFiger(remplacer) {
   const du = document.getElementById("aff-semaine")?.value;
