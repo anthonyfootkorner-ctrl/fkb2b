@@ -13709,14 +13709,14 @@ const affPct = (a, b) => b ? (100 * a / b).toLocaleString("fr-FR", { maximumFrac
 const affMag = () => AFF.magasins.find(m => m.code === AFF.magasin) || AFF.magasins[0] || null;
 
 // Gestionnaire des affiliés : un admin, ou un compte inscrit dans affil_gestionnaires (droit calculé en SQL).
-// Il a tous les boutons de gestion ; le prix d'achat et la marge restent réservés aux admins (affC), et la base ne les lui envoie pas.
-const affG = () => estAdmin || AFF.gestion === true, affC = () => estAdmin;
+// Il a tous les boutons de gestion ; le prix d'achat et la marge ne lui sont montrés que si son inscription le prévoit (affC, colonne voit_cout) : sinon la base ne les envoie pas.
+const affG = () => estAdmin || AFF.gestion === true, affC = () => estAdmin || AFF.cout === true;
 // Le lien du menu n'apparaît que pour qui a au moins un magasin affilié (droits calculés en SQL).
 async function activerLienAffilie() {
   try {
     AFF.magasins = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }) || [];
     if (!AFF.magasins.length) return;
-    try { const dr = await api("/rest/v1/rpc/affil_mes_droits", { corps: {} }); AFF.gestion = dr?.gestion === true; } catch (e) { AFF.gestion = false; }
+    try { const dr = await api("/rest/v1/rpc/affil_mes_droits", { corps: {} }); AFF.gestion = dr?.gestion === true; AFF.cout = dr?.cout === true; } catch (e) { AFF.gestion = false; AFF.cout = false; }
     // un admin le trouve dans le menu DASHBOARD ; l'affilié garde un lien direct dans la barre
     if (affG()) {
       document.getElementById("lien-affilies-dash").style.display = "";
