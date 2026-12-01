@@ -14054,20 +14054,52 @@ function affDecEtat() {
   }
   return AFF.dec;
 }
+// « Tous les affiliés » : on traite la liste une seule fois. Le stock et les ventes des magasins affiliés sont cumulés par
+// référence, et une remise posée (ou retirée) l'est chez chacun d'eux. Les chiffres succursales / réseau / dépôt ne changent pas.
+const affDecTous = () => AFF.decTous === true && AFF.magasins.length > 1;
+const affDecMags = () => affDecTous() ? AFF.magasins.map(m => m.code) : [AFF.magasin];
+function affDecPortee(tous) { AFF.decTous = !!tous; AFF.dec = null; affChargerDecisions(); }
+function affDecFusion(R) {
+  const P = new Map(), nb = R.length;
+  R.forEach((r, k) => (r.lignes || []).forEach(l => {
+    let x = P.get(l.reference);
+    if (!x) { x = Object.assign({}, l, { stock_mag: 0, v_mag: 0, ca_mag: 0, nb_mags: 0, par_mag: [], promos: [] }); P.set(l.reference, x); }
+    x.stock_mag += Number(l.stock_mag || 0); x.v_mag += Number(l.v_mag || 0); x.ca_mag += Number(l.ca_mag || 0); x.nb_mags++;
+    x.par_mag.push({ nom: r.magasin.nom || r.magasin.code, stock: Number(l.stock_mag || 0), v: Number(l.v_mag || 0) });
+    x.promos[k] = l.promo_prix == null ? null : { prix: Number(l.promo_prix), du: l.promo_du, au: l.promo_au, tous: l.promo_pour_tous, id: l.promo_id };
+    if (l.derniere_vente && (!x.derniere_vente || l.derniere_vente > x.derniere_vente)) x.derniere_vente = l.derniere_vente;
+  }));
+  const lignes = [...P.values()].map(x => {
+    const pr = x.promos.filter(Boolean), premiere = pr.slice().sort((a, b) => a.prix - b.prix)[0] || null;
+    // la même remise partout où le produit est en stock, ou seulement chez certains
+    x.promo_partielle = pr.length > 0 && (pr.length < x.nb_mags || pr.some(q => q.prix !== premiere.prix || q.au !== premiere.au));
+    x.promo_prix = premiere ? premiere.prix : null; x.promo_du = premiere ? premiere.du : null; x.promo_au = premiere ? premiere.au : null;
+    x.promo_pour_tous = premiere ? pr.every(q => q.tous) : false; x.promo_id = null;
+    return x;
+  });
+  const m0 = R[0].magasin;
+  return { magasin: { code: "TOUS", nom: `Tous les affiliés (${nb} magasins)`, taux: m0.taux, tva: m0.tva, depuis: m0.depuis }, jours: R[0].jours, du: R[0].du, au: R[0].au,
+    stock_maj: R.map(r => r.stock_maj).filter(Boolean).sort()[0] || null, lignes };
+}
 async function affChargerDecisions(garder) {
   const corps = document.getElementById("aff-corps"), D = affDecEtat();
   if (!corps) return;
   const jeton = ++AFF.chargement;
   if (!garder) corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
   let d;
-  try { d = await api("/rest/v1/rpc/affil_decisions", { corps: { p_magasin: AFF.magasin, p_jours: D.jours } }); }
+  try {
+    if (affDecTous()) {
+      const R = await Promise.all(AFF.magasins.map(m => api("/rest/v1/rpc/affil_decisions", { corps: { p_magasin: m.code, p_jours: D.jours } })));
+      d = affDecFusion(R);
+    } else d = await api("/rest/v1/rpc/affil_decisions", { corps: { p_magasin: AFF.magasin, p_jours: D.jours } });
+  }
   catch (e) { if (jeton === AFF.chargement) corps.innerHTML = affErreur(e); return; }
   if (jeton !== AFF.chargement) return;
   const sem = d.jours / 7, taux = Number(d.magasin.taux), tva = Number(d.magasin.tva), auj = affIso(new Date());
   const couv = (stock, v) => !stock ? null : v > 0 ? stock / (v / sem) : Infinity;
   (d.lignes || []).forEach((l, i) => {
     l.i = i; l.base = l.base == null ? null : Number(l.base); l.cout = l.cout == null ? null : Number(l.cout);
-    l.ros_mag = l.v_mag / sem;
+    l.ros_mag = l.v_mag / sem / (l.nb_mags || 1);
     l.ros_succ = l.succ_porteuses ? l.v_succ / sem / l.succ_porteuses : null;
     l.ros_reseau = l.mags_porteurs ? l.v_reseau / sem / l.mags_porteurs : null;
     l.couv_mag = couv(l.stock_mag, l.v_mag); l.couv_succ = couv(l.stock_succ, l.v_succ); l.couv_reseau = couv(l.stock_reseau, l.v_reseau);
@@ -14116,6 +14148,10 @@ function affDessinerDecisions() {
       ${carte(pilNb(enPromo.length), "Déjà en remise", enPromo.some(l => l.promo_perte) ? `<b style="color:var(--pil-rouge)">${enPromo.filter(l => l.promo_perte).length} à perte pour Footkorner</b>` : "en cours ou à venir")}
     </div>
     <div class="pil-carte">
+      ${AFF.magasins.length > 1 ? `<div class="dash-ligne" style="align-items:center;margin-bottom:10px"><span class="compte-produits" style="margin:0">Portée :</span>
+        <button class="puce-claire dash-chip${affDecTous() ? "" : " on"}" onclick="affDecPortee(false)">${echapperHTML(affMag().nom || affMag().code)} seul</button>
+        <button class="puce-claire dash-chip${affDecTous() ? " on" : ""}" onclick="affDecPortee(true)" title="Stock et ventes cumulés des magasins affiliés ; une remise posée l'est chez chacun">Tous les affiliés (${AFF.magasins.length})</button>
+        ${affDecTous() ? `<span class="compte-produits" style="margin:0"><b>Stock et ventes cumulés de ${AFF.magasins.map(m => echapperHTML(m.nom || m.code)).join(", ")}. Une remise posée ici l'est chez les ${AFF.magasins.length} magasins.</b></span>` : ""}</div>` : ""}
       <h2>Filtres</h2>
       <div class="pil-aide">Ventes du ${affJour(d.du)} au ${affJour(d.au)}. Stock relevé le ${d.stock_maj ? new Date(d.stock_maj).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "—"}.
         ROS : pièces vendues par semaine et par magasin qui a le produit. Couverture : semaines de stock au rythme actuel.</div>
@@ -14178,12 +14214,12 @@ function affDecTable() {
       ${th("lecture", "Lecture")}${th("promo_pct", "Remise", 1)}${affC() ? th("remise_max", "Remise max", 1) : ""}</tr></thead><tbody>
       ${vues.map(l => `<tr class="${l.promo_perte ? "ko" : ""}">
         <td><input type="checkbox" ${D.coches.has(l.reference) ? "checked" : ""} onchange="affDecCocher(${l.i}, this.checked)" aria-label="Cocher ${echapperHTML(l.reference)}"></td><td class="pil-photo" style="cursor:pointer" onclick="affDecOuvrir(${l.i})">${pilVignette(l)}</td>
-        <td style="cursor:pointer" onclick="affDecOuvrir(${l.i})" title="Voir le détail par taille"><span style="color:var(--pil-accent)">${D.ouvert === l.reference ? "▾" : "▸"}</span> <b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}${l.saison ? " · " + echapperHTML(l.saison) : ""}${l.famille ? " · " + echapperHTML(l.famille) : ""}</span></td>
+        <td style="cursor:pointer" onclick="affDecOuvrir(${l.i})" title="Voir le détail par taille"><span style="color:var(--pil-accent)">${D.ouvert === l.reference ? "▾" : "▸"}</span> <b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}${l.saison ? " · " + echapperHTML(l.saison) : ""}${l.famille ? " · " + echapperHTML(l.famille) : ""}</span>${l.par_mag ? `<br><span style="color:var(--pil-doux)">${l.par_mag.map(x => `${echapperHTML(x.nom)} ${pilNb(x.stock)}${x.v ? " (" + pilNb(x.v) + " v.)" : ""}`).join(" · ")}</span>` : ""}</td>
         <td class="num">${l.base == null ? "—" : affEur(l.base)}</td><td class="num"><b>${pilNb(l.stock_mag)}</b></td><td class="num">${pilNb(l.v_mag)}</td><td class="num">${affDecRos(l.ros_mag)}</td><td class="num">${affDecSem(l.couv_mag)}</td>
         <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${affDecRos(l.ros_succ)}</td><td class="num">${affDecSem(l.couv_succ)}</td>
         <td class="num">${pilNb(l.stock_reseau)}</td><td class="num">${affDecSem(l.couv_reseau)}</td><td class="num">${l.stock_central ? pilNb(l.stock_central) : "—"}</td>
         <td>${AFF_DEC_LECTURES[l.lecture]}</td>
-        <td class="num">${l.promo_pct == null ? "—" : `<b>−${l.promo_pct} %</b><br><span style="color:var(--pil-doux)">${l.promo_en_cours ? (affSansFin(l.promo_au) ? "sans date de fin" : "jusqu'au " + affJour(l.promo_au)) : "dès le " + affJour(l.promo_du)}${l.promo_pour_tous ? " · tous" : ""}</span>`}</td>
+        <td class="num">${l.promo_pct == null ? "—" : `<b>−${l.promo_pct} %</b><br><span style="color:var(--pil-doux)">${l.promo_en_cours ? (affSansFin(l.promo_au) ? "sans date de fin" : "jusqu'au " + affJour(l.promo_au)) : "dès le " + affJour(l.promo_du)}${l.promo_pour_tous ? " · tous" : ""}${l.promo_partielle ? " · pas partout" : ""}</span>`}</td>
         ${affC() ? `<td class="num">${l.remise_max == null ? "—" : l.remise_max <= 0 ? "aucune" : "−" + l.remise_max + " %"}</td>` : ""}</tr>${D.ouvert === l.reference ? `<tr><td colspan="17" style="background:var(--pil-surface2);padding:12px 16px">${affDecTailles(l)}</td></tr>` : ""}`).join("")}
       </tbody></table></div>` : `<div class="pil-vide">Aucune référence ne correspond à ces filtres.</div>`}
     ${L.length > vues.length ? `<div style="margin-top:10px"><button class="puce-claire" onclick="affDecEtat().voirTout = true; affDecTable()">Voir les ${pilNb(L.length)} références</button></div>` : ""}`;
@@ -14196,7 +14232,10 @@ async function affDecOuvrir(i) {
   D.ouvert = l.reference; affDecTable();
   if (l.tailles_detail && l.tailles_jours === D.donnees.jours) return;
   try {
-    const r = await api("/rest/v1/rpc/affil_decision_tailles", { corps: { p_magasin: AFF.magasin, p_reference: l.reference, p_jours: D.donnees.jours } });
+    const RT = await Promise.all(affDecMags().map(c => api("/rest/v1/rpc/affil_decision_tailles", { corps: { p_magasin: c, p_reference: l.reference, p_jours: D.donnees.jours } })));
+    const TT = new Map();
+    RT.forEach(rt => (rt.tailles || []).forEach(t => { const x = TT.get(t.taille); if (!x) TT.set(t.taille, Object.assign({}, t)); else { x.stock_mag += t.stock_mag; x.v_mag += t.v_mag; } }));
+    const r = { tailles: [...TT.values()] };
     l.tailles_detail = (r.tailles || []).sort((a, b) => cleTaille(a.taille) - cleTaille(b.taille)); l.tailles_jours = D.donnees.jours; l.tailles_erreur = null;
   } catch (e) { l.tailles_erreur = (e.donnees?.message || e.message || "").slice(0, 200); }
   if (affDecEtat().ouvert === l.reference) affDecTable();
@@ -14229,9 +14268,10 @@ async function affDecPoser(bouton) {
   if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = `Confirmer −${D.pct} % sur ${S.length} produit${S.length > 1 ? "s" : ""}${perte ? ` (${perte} à perte)` : ""}`; return; }
   bouton.disabled = true; bouton.textContent = "Enregistrement…";
   try {
-    const r = await api("/rest/v1/rpc/affil_promos_poser", { corps: { p_magasin: AFF.magasin, p_refs: S.map(l => l.reference), p_remise_pct: D.pct, p_du: D.du, p_au: D.au || null, p_note: "Décision remises" } });
+    let r = null;
+    for (const c of affDecMags()) { const x = await api("/rest/v1/rpc/affil_promos_poser", { corps: { p_magasin: c, p_refs: S.map(l => l.reference), p_remise_pct: D.pct, p_du: D.du, p_au: D.au || null, p_note: "Décision remises" } }); r = r || x; }
     const rej = r.rejets || [];
-    D.message = `Remise de −${D.pct} % posée sur ${r.posees} produit${r.posees > 1 ? "s" : ""}, ${D.au ? `du ${affJour(D.du)} au ${affJour(D.au)}` : `à partir du ${affJour(D.du)}, sans date de fin`}.${r.a_perte ? ` ${r.a_perte} sous le prix d'achat de Footkorner.` : ""}${rej.length ? ` ${rej.length} refusé(s) : ` + rej.slice(0, 8).map(x => echapperHTML(x.reference)).join(", ") : ""}`;
+    D.message = `Remise de −${D.pct} % posée sur ${r.posees} produit${r.posees > 1 ? "s" : ""}${affDecTous() ? ` chez les ${AFF.magasins.length} magasins affiliés` : ""}, ${D.au ? `du ${affJour(D.du)} au ${affJour(D.au)}` : `à partir du ${affJour(D.du)}, sans date de fin`}.${r.a_perte ? ` ${r.a_perte} sous le prix d'achat de Footkorner.` : ""}${rej.length ? ` ${rej.length} refusé(s) : ` + rej.slice(0, 8).map(x => echapperHTML(x.reference)).join(", ") : ""}`;
     D.coches.clear(); AFF.promos = null;
     await affChargerDecisions(true);
   } catch (e) { D.message = "Enregistrement impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200)); affDecBarre(); }
@@ -14242,7 +14282,8 @@ async function affDecRetirer(bouton) {
   if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = `Confirmer le retrait sur ${S.length} produit${S.length > 1 ? "s" : ""}`; return; }
   bouton.disabled = true;
   try {
-    const r = await api("/rest/v1/rpc/affil_promos_retirer", { corps: { p_magasin: AFF.magasin, p_refs: S.map(l => l.reference) } });
+    const r = { supprimees: 0, arretees: 0 };
+    for (const c of affDecMags()) { const x = await api("/rest/v1/rpc/affil_promos_retirer", { corps: { p_magasin: c, p_refs: S.map(l => l.reference) } }); r.supprimees += Number(x.supprimees || 0); r.arretees += Number(x.arretees || 0); }
     D.message = `${r.supprimees} remise(s) supprimée(s)${r.arretees ? `, ${r.arretees} arrêtée(s) ce soir (les ventes d'aujourd'hui restent calculées dessus)` : ""}.`;
     D.coches.clear(); AFF.promos = null;
     await affChargerDecisions(true);
