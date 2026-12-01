@@ -13710,7 +13710,10 @@ const affMag = () => AFF.magasins.find(m => m.code === AFF.magasin) || AFF.magas
 
 // Gestionnaire des affiliés : un admin, ou un compte inscrit dans affil_gestionnaires (droit calculé en SQL).
 // Il a tous les boutons de gestion ; le prix d'achat et la marge ne lui sont montrés que si son inscription le prévoit (affC, colonne voit_cout) : sinon la base ne les envoie pas.
-const affG = () => estAdmin || AFF.gestion === true, affC = () => estAdmin || AFF.cout === true;
+// « Vue du magasin » (AFF.vueMag) : le gestionnaire regarde l'écran tel que le magasin choisi le voit, sans bouton de gestion ni prix d'achat.
+const affGreel = () => estAdmin || AFF.gestion === true;
+const affG = () => !AFF.vueMag && affGreel(), affC = () => !AFF.vueMag && (estAdmin || AFF.cout === true);
+function affVue(magasin) { AFF.vueMag = !!magasin; if (AFF.vueMag && AFF.onglet === "decisions") AFF.onglet = "versements"; AFF.releve = null; rendreAffilie(); }
 // Le lien du menu n'apparaît que pour qui a au moins un magasin affilié (droits calculés en SQL).
 async function activerLienAffilie() {
   try {
@@ -13773,6 +13776,10 @@ function affFiltres() {
     ${AFF.magasins.length > 1 ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin :</span>
       ${AFF.magasins.map((m, i) => `<button class="puce-claire dash-chip${AFF.magasin === m.code ? " on" : ""}" onclick="affChoisir(${i})">${echapperHTML(m.nom || m.code)}</button>`).join("")}</div>`
       : `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin : <b>${echapperHTML(affMag().nom || affMag().code)}</b> · affilié depuis le ${affJour(affMag().depuis)}</span></div>`}
+    ${affGreel() ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Affichage :</span>
+      <button class="puce-claire dash-chip${AFF.vueMag ? "" : " on"}" onclick="affVue(false)">Vue gestion</button>
+      <button class="puce-claire dash-chip${AFF.vueMag ? " on" : ""}" onclick="affVue(true)" title="L'écran tel que le magasin le voit : sans bouton de gestion, sans prix d'achat ni marge">Vue du magasin ${echapperHTML(affMag().nom || affMag().code)}</button>
+      ${AFF.vueMag ? `<span class="compte-produits" style="margin:0"><b>Vous voyez l'écran comme ${echapperHTML(affMag().nom || affMag().code)} le voit.</b></span>` : ""}</div>` : ""}
     ${AFF.onglet === "versements" ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Période :</span>
       ${AFF_PERIODES.map(([c, l]) => `<button class="puce-claire dash-chip${AFF.periode === c ? " on" : ""}" onclick="affPeriode('${c}')">${l}</button>`).join("")}
       <span class="pil-dates${AFF.periode === "perso" ? " on" : ""}">du <input type="date" id="aff-du" value="${du}" max="${auj}" onchange="affDatesPerso()">
@@ -13799,7 +13806,9 @@ function affCharger() {
 async function affChargerVersements() {
   const corps = document.getElementById("aff-corps");
   if (!corps) return;
-  const { du, au } = affDates(), jeton = ++AFF.chargement;
+  let { du, au } = affDates(); const jeton = ++AFF.chargement;
+  // en vue du magasin, la période commence au plus tôt au départ de l'affiliation, comme pour le magasin lui-même
+  if (AFF.vueMag && affMag()?.depuis && du < affMag().depuis) du = affMag().depuis;
   corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
   AFF.voirTout = false; AFF.filtreCat = null;
   let d;
@@ -13814,7 +13823,7 @@ function affDessinerVersements() {
   if (!corps || !d) return;
   const t = d.total || {}, m = d.magasin, taux = Number(m.taux), reste = Number(t.ca_ht || 0) - Number(t.du_ht || 0);
   const carte = (val, lib, note, cle) => `<div class="pil-kpi${cle ? " cle" : ""}"><div class="val">${val}</div><div class="lib">${lib}</div><div class="note">${note}</div></div>`;
-  const pasEncore = !d.admin && affIso(new Date()) < m.depuis;
+  const pasEncore = !(d.admin && !AFF.vueMag) && affIso(new Date()) < m.depuis;
   if (pasEncore || (!(d.lignes || []).length && !Number(d.divers?.n))) {
     corps.innerHTML = `<div class="pil-carte"><h2>${pasEncore ? "L'affiliation n'a pas encore commencé" : "Aucune vente sur cette période"}</h2>
       <div class="pil-aide">${pasEncore ? `Les ventes sont suivies ici à partir du ${affJour(m.depuis)}. Le premier relevé sera celui du lundi suivant.`
@@ -13827,11 +13836,11 @@ function affDessinerVersements() {
     ${d.simulation ? `<div class="pil-carte forte"><h2>Simulation</h2><div class="pil-aide">Cette période commence avant le ${affJour(m.depuis)}, date de départ de l'affiliation. Rien n'est facturé : c'est ce que donnerait la règle sur ces ventes. Le magasin, lui, ne voit rien avant cette date.</div></div>` : ""}
     <div class="pil-kpis">
       ${carte(affEur(t.ca_ht), "CA hors taxes", `${affEur(t.ca_ttc)} TTC · ${pilNb(t.pieces)} pièces`)}
-      ${carte(affEur(t.du_ht), d.admin ? "À verser par le magasin (HT)" : "À verser à Footkorner (HT)", `${affEur(t.du_ttc)} TTC avec la TVA à ${Number(m.tva)} %`, true)}
-      ${carte(affEur(reste), d.admin ? "Reste au magasin (HT)" : "Ce qui vous reste (HT)", `<b>${affPct(reste, Number(t.ca_ht))}</b> de ${d.admin ? "son" : "votre"} CA`)}
+      ${carte(affEur(t.du_ht), (d.admin && !AFF.vueMag) ? "À verser par le magasin (HT)" : "À verser à Footkorner (HT)", `${affEur(t.du_ttc)} TTC avec la TVA à ${Number(m.tva)} %`, true)}
+      ${carte(affEur(reste), (d.admin && !AFF.vueMag) ? "Reste au magasin (HT)" : "Ce qui vous reste (HT)", `<b>${affPct(reste, Number(t.ca_ht))}</b> de ${(d.admin && !AFF.vueMag) ? "son" : "votre"} CA`)}
       ${AFF.periode === "semaine" ? carte(lundi, "Prochain relevé", "semaine du lundi au dimanche, à régler à réception")
         : carte(affEur(t.surcout_hors_ht), "Coût des remises hors liste", "ce que ces remises ajoutent au montant à verser")}
-      ${d.voit_cout ? carte(affEur(Number(t.du_ht || 0) - Number(t.cout || 0)), "Marge Footkorner (HT)", `prix d'achat ${affEur(t.cout)}${Number(t.sans_cout) ? ` · ${t.sans_cout} ligne(s) sans prix d'achat` : ""}`)
+      ${(d.voit_cout && !AFF.vueMag) ? carte(affEur(Number(t.du_ht || 0) - Number(t.cout || 0)), "Marge Footkorner (HT)", `prix d'achat ${affEur(t.cout)}${Number(t.sans_cout) ? ` · ${t.sans_cout} ligne(s) sans prix d'achat` : ""}`)
         : carte(pilNb(d.divers?.n), "Ventes « DIVERS »", Number(d.divers?.n) ? `<b>${affEur(d.divers.ttc)}</b> TTC à régulariser` : "aucune, c'est parfait")}
     </div>
     ${Number(d.divers?.n) ? `<div class="pil-carte forte"><h2>${pilNb(d.divers.n)} vente${d.divers.n > 1 ? "s" : ""} « DIVERS » à régulariser</h2>
@@ -13840,11 +13849,11 @@ function affDessinerVersements() {
     <div class="pil-carte"><h2>Par type de vente</h2>
       <div class="pil-aide">Le montant à verser est de ${Math.round(taux * 100)} % du prix retenu, hors taxes. Le prix retenu est le plus élevé des deux : le prix vendu, ou le prix autorisé (celui de la liste des promos, sinon le prix de base).</div>
       <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th>
-        ${d.voit_cout ? `<th class="num">Prix d'achat</th><th class="num">Marge FK</th>` : `<th class="num">Reste</th>`}</tr></thead><tbody>
+        ${(d.voit_cout && !AFF.vueMag) ? `<th class="num">Prix d'achat</th><th class="num">Marge FK</th>` : `<th class="num">Reste</th>`}</tr></thead><tbody>
         ${["plein", "plus", "liste", "hors", "divers"].map(c => tr(c)).filter(Boolean).map(x => `<tr>
           <td><a href="javascript:void 0" onclick="affFiltrer('${x.cat}')" style="color:inherit">${AFF_CATS[x.cat]}</a></td><td class="num">${pilNb(x.pieces)}</td><td class="num">${affEur(x.ca_ttc)}</td><td class="num">${affEur(x.ca_ht)}</td>
           <td class="num">${x.cat === "divers" ? "à régulariser" : affEur(x.du_ht)}</td>
-          ${d.voit_cout ? `<td class="num">${x.cat === "divers" ? "—" : affEur(x.cout)}</td><td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.du_ht || 0) - Number(x.cout || 0))}</td>`
+          ${(d.voit_cout && !AFF.vueMag) ? `<td class="num">${x.cat === "divers" ? "—" : affEur(x.cout)}</td><td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.du_ht || 0) - Number(x.cout || 0))}</td>`
             : `<td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.ca_ht) - Number(x.du_ht || 0))}</td>`}</tr>`).join("")}
       </tbody></table></div></div>
     <div class="pil-carte"><h2>Jour par jour</h2>
@@ -13874,7 +13883,7 @@ function affDessinerDetail() {
   z.innerHTML = `<h2>Détail des ventes${AFF.filtreCat ? ` · ${AFF_CATS[AFF.filtreCat]}` : ""}</h2>
     <div class="pil-aide">${pilNb(L.length)} ligne${L.length > 1 ? "s" : ""}. Une quantité négative est un retour : elle vient en déduction.
       ${AFF.filtreCat ? `<a href="javascript:void 0" onclick="affFiltrer('${AFF.filtreCat}')" style="color:var(--pil-accent)">Voir toutes les ventes</a>` : ""}</div>
-    ${L.length ? affTableLignes(vues, d.voit_cout, Number(d.magasin.tva), Number(d.magasin.taux)) : `<div class="pil-vide">Aucune vente de ce type.</div>`}
+    ${L.length ? affTableLignes(vues, (d.voit_cout && !AFF.vueMag), Number(d.magasin.tva), Number(d.magasin.taux)) : `<div class="pil-vide">Aucune vente de ce type.</div>`}
     ${L.length > vues.length ? `<div style="margin-top:10px"><button class="puce-claire" onclick="AFF.voirTout = true; affDessinerDetail()">Voir les ${pilNb(L.length)} lignes</button></div>` : ""}`;
 }
 function affFeuilleLignes(L, admin) {
@@ -13892,7 +13901,7 @@ function affExporter() {
       lignes: [["Type de vente", "Pièces", "CA TTC", "CA HT", "À verser HT"],
         ...(d.tranches || []).map(x => [AFF_CATS[x.cat] || x.cat, x.pieces, x.ca_ttc, x.ca_ht, x.cat === "divers" ? "" : x.du_ht]),
         [], ["Total à verser HT", "", "", "", t.du_ht], [`TVA ${Number(d.magasin.tva)} %`, "", "", "", t.tva], ["Total TTC", "", "", "", t.du_ttc]] },
-    affFeuilleLignes(d.lignes, d.voit_cout)]);
+    affFeuilleLignes(d.lignes, (d.voit_cout && !AFF.vueMag))]);
 }
 
 /* ----- Promos autorisées ----- */
