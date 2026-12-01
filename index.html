@@ -13708,13 +13708,17 @@ const affEur = n => n == null ? "—" : Number(n).toLocaleString("fr-FR", { mini
 const affPct = (a, b) => b ? (100 * a / b).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %" : "—";
 const affMag = () => AFF.magasins.find(m => m.code === AFF.magasin) || AFF.magasins[0] || null;
 
+// Gestionnaire des affiliés : un admin, ou un compte inscrit dans affil_gestionnaires (droit calculé en SQL).
+// Il a tous les boutons de gestion ; le prix d'achat et la marge restent réservés aux admins (affC), et la base ne les lui envoie pas.
+const affG = () => estAdmin || AFF.gestion === true, affC = () => estAdmin;
 // Le lien du menu n'apparaît que pour qui a au moins un magasin affilié (droits calculés en SQL).
 async function activerLienAffilie() {
   try {
     AFF.magasins = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }) || [];
     if (!AFF.magasins.length) return;
+    try { const dr = await api("/rest/v1/rpc/affil_mes_droits", { corps: {} }); AFF.gestion = dr?.gestion === true; } catch (e) { AFF.gestion = false; }
     // un admin le trouve dans le menu DASHBOARD ; l'affilié garde un lien direct dans la barre
-    if (estAdmin) {
+    if (affG()) {
       document.getElementById("lien-affilies-dash").style.display = "";
       document.getElementById("lien-dashboard").style.display = "";
     } else document.getElementById("lien-affilie").style.display = "";
@@ -13744,8 +13748,8 @@ async function rendreAffilie() {
   vue.innerHTML = `
     <div class="pil-tete">
       <div><p class="pil-surtitre">Footkorner · Commission-affiliation</p>
-        <h1>${estAdmin ? "Suivi <em>affiliés</em>" : "Espace <em>affilié</em>"}</h1></div>
-      <div class="pil-chapo">${estAdmin ? "Ce que chaque magasin affilié doit verser, ses promos autorisées et ses relevés. Le prix d'achat et la marge ne sont visibles que par les admins."
+        <h1>${affG() ? "Suivi <em>affiliés</em>" : "Espace <em>affilié</em>"}</h1></div>
+      <div class="pil-chapo">${affG() ? "Ce que chaque magasin affilié doit verser, ses promos autorisées et ses relevés. Le prix d'achat et la marge ne sont visibles que par les admins."
         : "Votre chiffre d'affaires, ce que vous devez verser à Footkorner et ce qui vous reste, mis à jour chaque matin."}</div>
     </div>
     <div class="pil">
@@ -13758,7 +13762,7 @@ async function rendreAffilie() {
 }
 function affOnglets() {
   const z = document.getElementById("aff-onglets");
-  if (z) z.innerHTML = AFF_ONGLETS.concat(estAdmin ? [["decisions", "Décisions remises"]] : []).map(([c, l]) => `<a href="javascript:void 0" class="${AFF.onglet === c ? "on" : ""}" onclick="affOnglet('${c}')">${l}</a>`).join("");
+  if (z) z.innerHTML = AFF_ONGLETS.concat(affG() ? [["decisions", "Décisions remises"]] : []).map(([c, l]) => `<a href="javascript:void 0" class="${AFF.onglet === c ? "on" : ""}" onclick="affOnglet('${c}')">${l}</a>`).join("");
 }
 function affOnglet(c) { AFF.onglet = c; AFF.releve = null; affOnglets(); affFiltres(); affCharger(); }
 function affFiltres() {
@@ -13786,7 +13790,7 @@ function affDatesPerso() {
 const affErreur = e => `<div class="pil-vide">Chargement impossible : ${echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))}</div>`;
 function affCharger() {
   if (AFF.onglet === "promos") return affChargerPromos();
-  if (AFF.onglet === "decisions" && estAdmin) return affChargerDecisions();
+  if (AFF.onglet === "decisions" && affG()) return affChargerDecisions();
   if (AFF.onglet === "releves") return AFF.releve ? affOuvrirReleve(AFF.releve) : affChargerReleves();
   return affChargerVersements();
 }
@@ -13827,7 +13831,7 @@ function affDessinerVersements() {
       ${carte(affEur(reste), d.admin ? "Reste au magasin (HT)" : "Ce qui vous reste (HT)", `<b>${affPct(reste, Number(t.ca_ht))}</b> de ${d.admin ? "son" : "votre"} CA`)}
       ${AFF.periode === "semaine" ? carte(lundi, "Prochain relevé", "semaine du lundi au dimanche, à régler à réception")
         : carte(affEur(t.surcout_hors_ht), "Coût des remises hors liste", "ce que ces remises ajoutent au montant à verser")}
-      ${d.admin ? carte(affEur(Number(t.du_ht || 0) - Number(t.cout || 0)), "Marge Footkorner (HT)", `prix d'achat ${affEur(t.cout)}${Number(t.sans_cout) ? ` · ${t.sans_cout} ligne(s) sans prix d'achat` : ""}`)
+      ${d.voit_cout ? carte(affEur(Number(t.du_ht || 0) - Number(t.cout || 0)), "Marge Footkorner (HT)", `prix d'achat ${affEur(t.cout)}${Number(t.sans_cout) ? ` · ${t.sans_cout} ligne(s) sans prix d'achat` : ""}`)
         : carte(pilNb(d.divers?.n), "Ventes « DIVERS »", Number(d.divers?.n) ? `<b>${affEur(d.divers.ttc)}</b> TTC à régulariser` : "aucune, c'est parfait")}
     </div>
     ${Number(d.divers?.n) ? `<div class="pil-carte forte"><h2>${pilNb(d.divers.n)} vente${d.divers.n > 1 ? "s" : ""} « DIVERS » à régulariser</h2>
@@ -13836,11 +13840,11 @@ function affDessinerVersements() {
     <div class="pil-carte"><h2>Par type de vente</h2>
       <div class="pil-aide">Le montant à verser est de ${Math.round(taux * 100)} % du prix retenu, hors taxes. Le prix retenu est le plus élevé des deux : le prix vendu, ou le prix autorisé (celui de la liste des promos, sinon le prix de base).</div>
       <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th>
-        ${d.admin ? `<th class="num">Prix d'achat</th><th class="num">Marge FK</th>` : `<th class="num">Reste</th>`}</tr></thead><tbody>
+        ${d.voit_cout ? `<th class="num">Prix d'achat</th><th class="num">Marge FK</th>` : `<th class="num">Reste</th>`}</tr></thead><tbody>
         ${["plein", "plus", "liste", "hors", "divers"].map(c => tr(c)).filter(Boolean).map(x => `<tr>
           <td><a href="javascript:void 0" onclick="affFiltrer('${x.cat}')" style="color:inherit">${AFF_CATS[x.cat]}</a></td><td class="num">${pilNb(x.pieces)}</td><td class="num">${affEur(x.ca_ttc)}</td><td class="num">${affEur(x.ca_ht)}</td>
           <td class="num">${x.cat === "divers" ? "à régulariser" : affEur(x.du_ht)}</td>
-          ${d.admin ? `<td class="num">${x.cat === "divers" ? "—" : affEur(x.cout)}</td><td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.du_ht || 0) - Number(x.cout || 0))}</td>`
+          ${d.voit_cout ? `<td class="num">${x.cat === "divers" ? "—" : affEur(x.cout)}</td><td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.du_ht || 0) - Number(x.cout || 0))}</td>`
             : `<td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.ca_ht) - Number(x.du_ht || 0))}</td>`}</tr>`).join("")}
       </tbody></table></div></div>
     <div class="pil-carte"><h2>Jour par jour</h2>
@@ -13870,7 +13874,7 @@ function affDessinerDetail() {
   z.innerHTML = `<h2>Détail des ventes${AFF.filtreCat ? ` · ${AFF_CATS[AFF.filtreCat]}` : ""}</h2>
     <div class="pil-aide">${pilNb(L.length)} ligne${L.length > 1 ? "s" : ""}. Une quantité négative est un retour : elle vient en déduction.
       ${AFF.filtreCat ? `<a href="javascript:void 0" onclick="affFiltrer('${AFF.filtreCat}')" style="color:var(--pil-accent)">Voir toutes les ventes</a>` : ""}</div>
-    ${L.length ? affTableLignes(vues, d.admin, Number(d.magasin.tva), Number(d.magasin.taux)) : `<div class="pil-vide">Aucune vente de ce type.</div>`}
+    ${L.length ? affTableLignes(vues, d.voit_cout, Number(d.magasin.tva), Number(d.magasin.taux)) : `<div class="pil-vide">Aucune vente de ce type.</div>`}
     ${L.length > vues.length ? `<div style="margin-top:10px"><button class="puce-claire" onclick="AFF.voirTout = true; affDessinerDetail()">Voir les ${pilNb(L.length)} lignes</button></div>` : ""}`;
 }
 function affFeuilleLignes(L, admin) {
@@ -13888,7 +13892,7 @@ function affExporter() {
       lignes: [["Type de vente", "Pièces", "CA TTC", "CA HT", "À verser HT"],
         ...(d.tranches || []).map(x => [AFF_CATS[x.cat] || x.cat, x.pieces, x.ca_ttc, x.ca_ht, x.cat === "divers" ? "" : x.du_ht]),
         [], ["Total à verser HT", "", "", "", t.du_ht], [`TVA ${Number(d.magasin.tva)} %`, "", "", "", t.tva], ["Total TTC", "", "", "", t.du_ttc]] },
-    affFeuilleLignes(d.lignes, d.admin)]);
+    affFeuilleLignes(d.lignes, d.voit_cout)]);
 }
 
 /* ----- Promos autorisées ----- */
@@ -13909,7 +13913,7 @@ function affDessinerPromos(message) {
   const bientot = P.filter(p => p.etat === "en_cours" && (new Date(p.au) - new Date()) / 86400000 <= 7).length;
   corps.innerHTML = `
     ${message ? `<div class="pil-carte forte"><div class="pil-aide" style="margin:0">${message}</div></div>` : ""}
-    ${estAdmin ? `<div class="pil-carte"><h2>Importer une liste de promos</h2>
+    ${affG() ? `<div class="pil-carte"><h2>Importer une liste de promos</h2>
       <div class="pil-aide">Fichier Excel ou CSV, une ligne par produit, avec les colonnes <b>Référence</b>, <b>Prix autorisé</b> (TTC) ou <b>Remise %</b>, <b>Du</b>, <b>Au</b>, et <b>Note</b> si besoin.
         Une ligne déjà présente pour la même référence et les mêmes dates est remplacée. ${perte ? `<b style="color:var(--pil-rouge)">${perte} promo(s) en cours ou à venir font vendre Footkorner sous son prix d'achat.</b>` : ""}</div>
       <div class="dash-ligne"><input type="file" id="aff-fichier" accept=".xlsx,.csv,.txt">
@@ -13920,13 +13924,13 @@ function affDessinerPromos(message) {
       <div class="pil-aide">Sur ces produits, pendant ces dates, le montant à verser se calcule sur le prix autorisé. Vendu moins cher, le calcul reste sur le prix autorisé ; vendu plus cher, il se fait sur le prix vendu.
         Tout autre produit remisé est calculé sur son prix de base.${bientot ? ` <b>${bientot} promo${bientot > 1 ? "s se terminent" : " se termine"} dans les 7 jours.</b>` : ""}</div>
       ${P.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Produit</th><th class="num">Prix de base</th><th class="num">Prix autorisé</th><th class="num">Remise</th>
-        <th>Du</th><th>Au</th><th>État</th>${estAdmin ? `<th class="num">Prix d'achat</th><th class="num">Marge FK par pièce</th><th>Portée</th><th></th>` : ""}</tr></thead><tbody>
-        ${P.map(p => `<tr class="${estAdmin && p.a_perte && p.etat !== "terminee" ? "ko" : ""}" style="${p.etat === "terminee" ? "opacity:.55" : ""}">
+        <th>Du</th><th>Au</th><th>État</th>${affC() ? `<th class="num">Prix d'achat</th><th class="num">Marge FK par pièce</th>` : affG() ? `<th>Alerte</th>` : ""}${affG() ? `<th>Portée</th><th></th>` : ""}</tr></thead><tbody>
+        ${P.map(p => `<tr class="${affG() && p.a_perte && p.etat !== "terminee" ? "ko" : ""}" style="${p.etat === "terminee" ? "opacity:.55" : ""}">
           <td><b>${echapperHTML(p.reference)}</b>${p.marque ? " · " + echapperHTML(p.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(p.designation || "")}${p.note ? " — " + echapperHTML(p.note) : ""}</span></td>
           <td class="num">${p.base == null ? "—" : affEur(p.base)}</td><td class="num"><b>${affEur(p.prix_autorise)}</b></td><td class="num">${p.remise_pct == null ? "—" : "−" + p.remise_pct + " %"}</td>
           <td>${affJour(p.du)}</td><td>${affJour(p.au)}</td><td>${etat[p.etat] || p.etat}</td>
-          ${estAdmin ? `<td class="num">${p.cout == null ? "—" : affEur(p.cout)}</td><td class="num">${p.marge_ht == null ? "—" : affEur(p.marge_ht)}${p.a_perte ? " · à perte" : ""}</td>
-            <td>${p.pour_tous ? "Tous" : echapperHTML(m?.nom || "")}</td><td><button class="puce-claire" onclick="affSupprimerPromo(${Number(p.id)}, this)">Retirer</button></td>` : ""}</tr>`).join("")}
+          ${affC() ? `<td class="num">${p.cout == null ? "—" : affEur(p.cout)}</td><td class="num">${p.marge_ht == null ? "—" : affEur(p.marge_ht)}${p.a_perte ? " · à perte" : ""}</td>` : affG() ? `<td>${p.a_perte ? "à perte" : ""}</td>` : ""}
+          ${affG() ? `<td>${p.pour_tous ? "Tous" : echapperHTML(m?.nom || "")}</td><td><button class="puce-claire" onclick="affSupprimerPromo(${Number(p.id)}, this)">Retirer</button></td>` : ""}</tr>`).join("")}
       </tbody></table></div>` : `<div class="pil-vide">Aucune promo autorisée pour l'instant : toute remise est calculée sur le prix de base.</div>`}</div>`;
 }
 function affDateFichier(v) {
@@ -14088,7 +14092,7 @@ function affDecBarre() {
       <button class="puce-claire forte" id="aff-dec-poser" onclick="affDecPoser(this)" ${S.length ? "" : "disabled style=\"opacity:.45\""}>Poser la remise</button>
       <button class="puce-claire" onclick="affDecRetirer(this)" ${S.some(l => l.promo_prix != null && !l.promo_pour_tous) ? "" : "disabled style=\"opacity:.45\""}>Retirer la remise</button>
       ${S.length ? `<button class="puce-claire" onclick="affDecEtat().coches.clear(); affDecBarre(); affDecTable()">Tout décocher</button>` : ""}</div>
-    <div class="pil-aide" style="margin:8px 0 0">${S.length ? `À −${D.pct} %, sur ce stock : marge Footkorner de <b>${affEur(marge)}</b> HT si tout se vend à ce prix${connus.length < S.length ? ` (${S.length - connus.length} produit(s) sans prix d'achat, non comptés)` : ""}.
+    <div class="pil-aide" style="margin:8px 0 0">${!affC() ? (S.length ? "Après la pose, le portail indique combien de produits passent sous le prix d'achat de Footkorner." : "Cochez des produits dans le tableau pour leur poser une remise.") : S.length ? `À −${D.pct} %, sur ce stock : marge Footkorner de <b>${affEur(marge)}</b> HT si tout se vend à ce prix${connus.length < S.length ? ` (${S.length - connus.length} produit(s) sans prix d'achat, non comptés)` : ""}.
         ${perte.length ? `<b style="color:var(--pil-rouge)">${perte.length} produit${perte.length > 1 ? "s passent" : " passe"} sous le prix d'achat de Footkorner.</b>` : "Aucun produit ne passe sous le prix d'achat."}`
       : "Cochez des produits dans le tableau, choisissez la remise et les dates. La remise devient une promo autorisée de ce magasin : le versement se calcule alors sur le prix remisé."}</div>`;
 }
@@ -14105,7 +14109,7 @@ function affDecTable() {
       ${th("reference", "Produit")}${th("base", "Prix de base", 1)}${th("stock_mag", "Stock", 1)}${th("v_mag", "Ventes", 1)}${th("ros_mag", "ROS", 1)}${th("couv_mag", "Couv. magasin", 1)}
       ${th("stock_succ", "Stock succ.", 1)}${th("ros_succ", "ROS succ.", 1, "Pièces par semaine et par succursale qui a le produit")}${th("couv_succ", "Couv. succ.", 1)}
       ${th("stock_reseau", "Stock réseau", 1, "Toutes les boutiques, succursales et franchises")}${th("couv_reseau", "Couv. réseau", 1)}${th("stock_central", "Dépôt", 1)}
-      ${th("lecture", "Lecture")}${th("promo_pct", "Remise", 1)}${th("remise_max", "Remise max", 1)}</tr></thead><tbody>
+      ${th("lecture", "Lecture")}${th("promo_pct", "Remise", 1)}${affC() ? th("remise_max", "Remise max", 1) : ""}</tr></thead><tbody>
       ${vues.map(l => `<tr class="${l.promo_perte ? "ko" : ""}">
         <td><input type="checkbox" ${D.coches.has(l.reference) ? "checked" : ""} onchange="affDecCocher(${l.i}, this.checked)" aria-label="Cocher ${echapperHTML(l.reference)}"></td><td class="pil-photo" style="cursor:pointer" onclick="affDecOuvrir(${l.i})">${pilVignette(l)}</td>
         <td style="cursor:pointer" onclick="affDecOuvrir(${l.i})" title="Voir le détail par taille"><span style="color:var(--pil-accent)">${D.ouvert === l.reference ? "▾" : "▸"}</span> <b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}${l.saison ? " · " + echapperHTML(l.saison) : ""}${l.famille ? " · " + echapperHTML(l.famille) : ""}</span></td>
@@ -14114,7 +14118,7 @@ function affDecTable() {
         <td class="num">${pilNb(l.stock_reseau)}</td><td class="num">${affDecSem(l.couv_reseau)}</td><td class="num">${l.stock_central ? pilNb(l.stock_central) : "—"}</td>
         <td>${AFF_DEC_LECTURES[l.lecture]}</td>
         <td class="num">${l.promo_pct == null ? "—" : `<b>−${l.promo_pct} %</b><br><span style="color:var(--pil-doux)">${l.promo_en_cours ? "jusqu'au " + affJour(l.promo_au) : "dès le " + affJour(l.promo_du)}${l.promo_pour_tous ? " · tous" : ""}</span>`}</td>
-        <td class="num">${l.remise_max == null ? "—" : l.remise_max <= 0 ? "aucune" : "−" + l.remise_max + " %"}</td></tr>${D.ouvert === l.reference ? `<tr><td colspan="17" style="background:var(--pil-surface2);padding:12px 16px">${affDecTailles(l)}</td></tr>` : ""}`).join("")}
+        ${affC() ? `<td class="num">${l.remise_max == null ? "—" : l.remise_max <= 0 ? "aucune" : "−" + l.remise_max + " %"}</td>` : ""}</tr>${D.ouvert === l.reference ? `<tr><td colspan="17" style="background:var(--pil-surface2);padding:12px 16px">${affDecTailles(l)}</td></tr>` : ""}`).join("")}
       </tbody></table></div>` : `<div class="pil-vide">Aucune référence ne correspond à ces filtres.</div>`}
     ${L.length > vues.length ? `<div style="margin-top:10px"><button class="puce-claire" onclick="affDecEtat().voirTout = true; affDecTable()">Voir les ${pilNb(L.length)} références</button></div>` : ""}`;
 }
@@ -14201,17 +14205,17 @@ async function affChargerReleves(message) {
   const lundiPasse = (() => { const x = new Date(); x.setDate(x.getDate() - ((x.getDay() + 6) % 7) - 7); return affIso(x); })();
   corps.innerHTML = `
     ${message ? `<div class="pil-carte forte"><div class="pil-aide" style="margin:0">${message}</div></div>` : ""}
-    ${estAdmin ? `<div class="pil-carte"><h2>Figer un relevé</h2>
+    ${affG() ? `<div class="pil-carte"><h2>Figer un relevé</h2>
       <div class="pil-aide">Le relevé prend la photo des ventes d'une semaine terminée, du lundi au dimanche. Une fois facturé, il ne se recalcule plus : une correction tardive passe sur la semaine suivante.</div>
       <div class="dash-ligne"><span class="compte-produits" style="margin:0">Semaine commençant le lundi</span><input type="date" id="aff-semaine" value="${lundiPasse}" step="7">
         <button class="puce-claire forte" onclick="affFiger(false)">Figer cette semaine</button><button class="puce-claire" onclick="affFiger(true)">Recalculer un relevé non facturé</button></div></div>` : ""}
     <div class="pil-carte"><h2>Relevés</h2>
       <div class="pil-aide">Un relevé par semaine, du lundi au dimanche. ${R.length ? `Reste à régler : <b>${affEur(du)} TTC</b>.` : ""}</div>
       ${R.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Semaine</th><th class="num">Pièces</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">TTC</th>
-        <th class="num">« DIVERS »</th>${estAdmin ? `<th class="num">Marge FK</th>` : ""}<th>État</th><th>Facture</th><th>Réglé le</th><th></th></tr></thead><tbody>
+        <th class="num">« DIVERS »</th>${affC() ? `<th class="num">Marge FK</th>` : ""}<th>État</th><th>Facture</th><th>Réglé le</th><th></th></tr></thead><tbody>
         ${R.map(r => `<tr class="${r.statut === "regle" ? "ok" : ""}"><td>du ${affJour(r.semaine_du)} au ${affJour(r.semaine_au)}</td><td class="num">${pilNb(r.pieces)}</td><td class="num">${affEur(r.ca_ht)}</td>
           <td class="num"><b>${affEur(r.du_ht)}</b></td><td class="num">${affEur(r.du_ttc)}</td><td class="num">${Number(r.divers_n) ? `${r.divers_n} · ${affEur(r.divers_ttc)}` : "—"}</td>
-          ${estAdmin ? `<td class="num">${r.cout_ht == null ? "—" : affEur(Number(r.du_ht) - Number(r.cout_ht))}</td>` : ""}
+          ${affC() ? `<td class="num">${r.cout_ht == null ? "—" : affEur(Number(r.du_ht) - Number(r.cout_ht))}</td>` : ""}
           <td>${AFF_STATUTS[r.statut] || r.statut}</td><td>${echapperHTML(r.numero_facture || "—")}${r.facture_le ? "<br>" + affJour(r.facture_le) : ""}${r.a_pdf ? `<br><a href="javascript:void 0" onclick="affTelechargerFacture(${Number(r.id)})" style="color:var(--pil-accent)">PDF</a>` : ""}</td><td>${affJour(r.regle_le)}</td>
           <td><button class="puce-claire" onclick="affOuvrirReleve(${Number(r.id)})">Ouvrir</button></td></tr>`).join("")}
       </tbody></table></div>` : `<div class="pil-vide">Aucun relevé pour l'instant. Le premier arrive le lundi qui suit la première semaine d'affiliation.</div>`}</div>`;
@@ -14247,8 +14251,8 @@ async function affOuvrirReleve(id, message) {
       </tbody></table></div>
       <div class="dash-ligne" style="margin-top:12px"><button class="puce-claire forte" onclick="affExporterReleve()">Exporter en Excel</button>
         ${r.facture_pdf ? `<button class="puce-claire" onclick="affTelechargerFacture(${Number(r.id)})">Télécharger la facture (PDF)</button>` : ""}
-        ${estAdmin ? `<button class="puce-claire" onclick="affFichierFastmag(${Number(r.id)})">Fichier d'import Fastmag (commande)</button>` : ""}</div></div>
-    ${estAdmin ? affEtapesReleve(r) : ""}
+        ${affG() ? `<button class="puce-claire" onclick="affFichierFastmag(${Number(r.id)})">Fichier d'import Fastmag (commande)</button>` : ""}</div></div>
+    ${affG() ? affEtapesReleve(r) : ""}
     <div class="pil-carte"><h2>Détail des ventes</h2>${affTableLignes(r.lignes || [], false, tva, taux)}</div>`;
 }
 // Les étapes d'un relevé, pour l'admin : fichier Fastmag → facture déposée et contrôlée → mail → règlement.
