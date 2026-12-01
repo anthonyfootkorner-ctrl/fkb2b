@@ -1214,6 +1214,11 @@
 
   /* ---- Dashboard magasins (ventes / stock par boutique) ---- */
   .dash-filtres { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  .apercu-barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; padding: 8px 12px;
+    border: 1px dashed #cfcac3; border-radius: 10px; font-size: 13px; color: #555; background: #faf9f7; }
+  .apercu-barre select { font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid #cfcac3; background: #fff; }
+  .apercu-barre.on { border: 1px solid #f2751f; background: #fff4ec; color: #222; }
+  .apercu-barre.on b { color: #c4520f; }
   .dash-ligne { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .dash-chip { cursor: pointer; }
   .dash-chip.on { background: #111; color: #fff; border-color: #111; }
@@ -12722,6 +12727,49 @@ function pilGroupe(g) {
 }
 const pilSeul = () => PIL.choisis.length === 1 ? PIL.choisis[0] : (pilMagasins().length === 1 ? pilMagasins()[0].code : null);
 
+/* « Voir comme » (admin, admin commercial) : regarder les dashboards avec le périmètre exact d'un chef de secteur.
+   Le périmètre est appliqué par la base (table dash_apercu lue par dash_mes_magasins) : chaque page et chaque
+   calcul suit, réassort compris. Ici : le sélecteur, le bandeau, et le rechargement. */
+const APERCU = { candidats: null, actif: null };
+const apercuPossible = () => ["admin", "admin_commercial"].includes(MON_ROLE);
+async function chargerApercu() {
+  if (!apercuPossible() || APERCU.candidats !== null) return;
+  const [c, e] = await Promise.all([
+    api("/rest/v1/rpc/dash_apercu_candidats", { corps: {} }).catch(() => []),
+    api("/rest/v1/rpc/dash_apercu_etat", { corps: {} }).catch(() => []),
+  ]);
+  APERCU.candidats = c || [];
+  APERCU.actif = (e || [])[0] || null;
+}
+function barreApercu() {
+  if (!apercuPossible() || !(APERCU.candidats || []).length) return "";
+  const a = APERCU.actif, cand = APERCU.candidats.find(x => x.user_id === a?.user_id);
+  const libelle = x => x.nom || x.email;
+  return `<div class="apercu-barre${a ? " on" : ""}">
+    <span>👁 Voir comme :</span>
+    <select onchange="choisirApercu(this.value)">
+      <option value="">Moi (ma vue habituelle)</option>
+      ${APERCU.candidats.map(x => `<option value="${x.user_id}"${x.user_id === a?.user_id ? " selected" : ""}>${echapperHTML(libelle(x))} · ${(x.magasins || []).length} magasin${(x.magasins || []).length > 1 ? "s" : ""}</option>`).join("")}
+    </select>
+    ${a ? `<span>Vous voyez exactement ce que voit <b>${echapperHTML(libelle(cand || a))}</b>${cand ? ` (${cand.magasins.length} magasin${cand.magasins.length > 1 ? "s" : ""})` : ""}, sur toutes les pages Dashboard et le réassort.</span>
+      <button class="puce-claire" onclick="choisirApercu('')">Revenir à ma vue</button>` : ""}
+  </div>`;
+}
+async function choisirApercu(uid) {
+  try { await api("/rest/v1/rpc/dash_apercu_definir", { corps: { p_user: uid || null } }); }
+  catch (e) { alert("Impossible : " + String(e.donnees?.message || e.message || e).slice(0, 160)); return; }
+  APERCU.actif = uid ? (APERCU.candidats.find(x => x.user_id === uid) || { user_id: uid }) : null;
+  // tout ce qui dépend du périmètre est rechargé : liste des magasins, choix mémorisés, réassort en cours
+  DASH.magasins = []; DASH.choisis = []; DASH.donnees = null; memoriserMagasinsDash();
+  PIL.choisis = [];
+  if (typeof REA !== "undefined") REA.magasin = null;
+  const h = location.hash;
+  if (h.startsWith("#/pilotage")) rendrePilotage();
+  else if (h.startsWith("#/reporting")) rendreReporting();
+  else if (h.startsWith("#/reassort")) rendreReassort();
+  else rendreDashboard();
+}
+
 async function rendrePilotage() {
   const vue = document.getElementById("vue-pilotage");
   if (!DASH.magasins.length) {
@@ -12729,9 +12777,10 @@ async function rendrePilotage() {
     const souci = await chargerMagasinsDash();
     if (souci) { vue.innerHTML = `<div class="col-tete"><h1>PILOTAGE SECTEUR</h1><div class="compte-produits">${souci}</div></div>`; return; }
   }
+  await chargerApercu();
   if (!pilMagasins().length && pilGroupes().length) PIL.groupe = pilGroupes()[0][0];
   if (!pilMagasins().length) {
-    vue.innerHTML = `<div class="col-tete"><h1>PILOTAGE SECTEUR</h1><div class="compte-produits">Cette page suit les succursales et les franchises : aucune ne vous est ouverte.</div></div>`;
+    vue.innerHTML = `<div class="col-tete"><h1>PILOTAGE SECTEUR</h1><div class="compte-produits">Cette page suit les succursales et les franchises : aucune ne vous est ouverte.</div>${barreApercu()}</div>`;
     return;
   }
   PIL.choisis = PIL.choisis.filter(c => pilMagasins().some(m => m.code === c));
@@ -12741,6 +12790,7 @@ async function rendrePilotage() {
         <h1>Pilotage <em>secteur</em></h1></div>
       <div class="pil-chapo">Vos ${pilMot()}, comparées entre elles et à l'ensemble des ${pilMot()}. Les ventes arrivent seules chaque jour depuis Fastmag.</div>
     </div>
+    ${barreApercu()}
     <div class="pil">
       <nav class="pil-onglets" id="pil-onglets"></nav>
       <div class="pil-filtres dash-filtres" id="pil-filtres"></div>
@@ -13690,6 +13740,7 @@ async function rendreReporting() {
     const souci = await chargerMagasinsDash();
     if (souci) { vue.innerHTML = `<div class="col-tete"><h1>REPORTING</h1><div class="compte-produits">${souci}</div></div>`; return; }
   }
+  await chargerApercu();
   const { du, au } = dashDates(DASH.periode);
   vue.innerHTML = `
     <div class="col-tete">
@@ -13697,6 +13748,7 @@ async function rendreReporting() {
       <div class="compte-produits">Lecture rapide : chiffre d'affaires, marge, stock et écoulement,
         par saison, par marque et par catégorie. Du ${new Date(du).toLocaleDateString("fr-FR")}
         au ${new Date(au).toLocaleDateString("fr-FR")}, comparé à la période précédente et à l'an dernier.</div>
+      ${barreApercu()}
       <div class="dash-filtres" id="rep-filtres"></div>
     </div>
     <div id="rep-corps"><div class="dash-section"><div class="compte-produits">Chargement…</div></div></div>`;
@@ -14702,6 +14754,7 @@ async function rendreDashboard() {
     const souci = await chargerMagasinsDash();
     if (souci) { vue.innerHTML = `<div class="col-tete"><h1>DASHBOARD MAGASINS</h1><div class="compte-produits">${souci}</div></div>`; return; }
   }
+  await chargerApercu();
   const { du, au } = dashDates(DASH.periode);
   vue.innerHTML = `
     <div class="col-tete">
@@ -14709,6 +14762,7 @@ async function rendreDashboard() {
       <div class="compte-produits">Ce qui se vend chez vous comparé au réseau, ce qu'il reste en stock,
         et ce qui marche ailleurs sans être chez vous. Ventes du ${new Date(du).toLocaleDateString("fr-FR")}
         au ${new Date(au).toLocaleDateString("fr-FR")}.</div>
+      ${barreApercu()}
       <div class="dash-filtres" id="dash-filtres"></div>
     </div>
     <div class="dash-kpis" id="dash-kpis"></div>
@@ -15168,9 +15222,11 @@ async function rendreReassort() {
   }
   // jamais de magasin choisi d'office parmi plusieurs : c'est lui qui fixe le code client Fastmag
   if (!succ.some(m => m.code === REA.magasin)) REA.magasin = succ.length === 1 ? succ[0].code : null;
+  await chargerApercu();
   const tete = `<div class="col-tete">
       <span class="fil" onclick="location.hash='#/dashboard'">&larr; Dashboard magasins</span>
       <h1>RÉASSORT</h1>
+      ${barreApercu()}
       <div class="compte-produits">Le disponible est le stock de l'entrepôt central, au prix de gros.
         Saisissez les quantités taille par taille : chaque produit affiche votre stock, le dispo central,
         puis la ligne de commande. À la validation, le fichier d'import Fastmag est téléchargé
