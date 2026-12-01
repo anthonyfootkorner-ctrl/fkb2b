@@ -2308,10 +2308,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796062501"></script>
-<script src="imports.js?v=1796062501"></script>
-<script src="merch-shopify.js?v=1796062501"></script>
-<script src="moteur-merch.js?v=1796062501"></script>
+<script src="config.js?v=1796126166"></script>
+<script src="imports.js?v=1796126166"></script>
+<script src="merch-shopify.js?v=1796126166"></script>
+<script src="moteur-merch.js?v=1796126166"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -6032,7 +6032,7 @@ async function rendreCataloguePreco(campagne) {
   }
   PRECO_PRODUITS.forEach(trierTailles);
   memoriser(PRECO_PRODUITS);
-  PRECO_MARQUE = null;
+  PRECO_MARQUE = marqueUniquePreco();
   PRECO_RAYON = null;
   PRECO_CATEGORIE = null;
   PRECO_FAMILLE = null;
@@ -6130,9 +6130,13 @@ function rendreGrillePreco() {
   /* Page d'arrivée : les gros blocs seuls, pas de produits en dessous. On ne voit la
      grille qu'après avoir choisi une catégorie (ou toute la campagne). */
   const enVitrine = PRECO_VUE === "vitrine" && !q;   // une recherche montre toujours ses résultats
+  const toutSousVitrine = enVitrine && PRECO_MARQUE && toutAfficherPreco();
   document.getElementById("preco-filtres").hidden = enVitrine;
-  document.getElementById("preco-grille").hidden = enVitrine;
-  if (enVitrine) {
+  document.getElementById("preco-grille").hidden = enVitrine && !toutSousVitrine;
+  if (toutSousVitrine)
+    document.getElementById("preco-sous-titre").textContent =
+      `${produits.length} références · dans l'ordre du catalogue · cliquez une catégorie pour filtrer`;
+  if (enVitrine && !toutSousVitrine) {
     document.getElementById("preco-sous-titre").textContent = PRECO_MARQUE
       ? `${PRECO_MARQUE} · choisissez une catégorie pour voir les produits`
       : `${PRECO_PRODUITS.length} référence${PRECO_PRODUITS.length > 1 ? "s" : ""} · choisissez une marque`;
@@ -6182,6 +6186,16 @@ function rubanTaillesPreco(p) {
       title="${t.precommande ? "quantité libre" : `${t.stock} disponible${t.stock > 1 ? "s" : ""}`}">${echapperHTML(t.taille)}</b>`;
   }).join(" ");
 }
+
+/* Campagne d'une seule marque et de taille raisonnable (AH27 SP2000, demande d'Anthony 01/12) :
+   on arrive directement sur ses catégories, avec TOUS les produits en dessous, dans l'ordre merch
+   (= l'ordre du catalogue PDF). Pas de niveau « marques » qui ne proposerait qu'une tuile. */
+const SEUIL_TOUT_AFFICHER_PRECO = 300;
+function marqueUniquePreco() {
+  const m = [...new Set(PRECO_PRODUITS.map(p => p.marque).filter(Boolean))];
+  return m.length === 1 ? m[0] : null;
+}
+const toutAfficherPreco = () => !!marqueUniquePreco() && PRECO_PRODUITS.length <= SEUIL_TOUT_AFFICHER_PRECO;
 
 function affinerPreco(marque) { PRECO_MARQUE = marque; rendreGrillePreco(); }
 // choisir un rayon ou une catégorie montre toujours les produits, même depuis la vitrine
@@ -6289,9 +6303,9 @@ function rendreVitrineCategories(zone) {
       </div>
       <div class="voir">Voir tout ${echapperHTML(PRECO_MARQUE)} <span>${deLaMarque.length}</span></div>
     </div>
-    <div class="vitrine-tuile" onclick="retourMarquesVitrine()" style="height:auto;min-height:0">
+    ${marqueUniquePreco() ? "" : `<div class="vitrine-tuile" onclick="retourMarquesVitrine()" style="height:auto;min-height:0">
       <div class="corps" style="padding:14px"><div class="sous">← toutes les marques</div></div>
-    </div>`
+    </div>`}`
     + (PRECO_DOCUMENTS || []).filter(d => d.marque === PRECO_MARQUE).map(d => `
     <div class="vitrine-tuile" onclick="telechargerDocumentPreco(${arg(d.chemin)})" style="height:auto;min-height:0">
       <div class="corps" style="padding:14px"><div class="sous">⬇ ${echapperHTML(d.libelle)} · ${d.taille_octets ? hebdoTaille(d.taille_octets) : "PDF"}</div></div>
@@ -6395,7 +6409,8 @@ function retourVitrine() {
   PRECO_RAYON = null;
   PRECO_FAMILLE = null;
   if (PRECO_MARQUE
-      && new Set(PRECO_PRODUITS.filter(p => p.marque === PRECO_MARQUE).map(categorieDe).filter(Boolean)).size < 2)
+      && new Set(PRECO_PRODUITS.filter(p => p.marque === PRECO_MARQUE).map(categorieDe).filter(Boolean)).size < 2
+      && !marqueUniquePreco())
     PRECO_MARQUE = null;
   rendreGrillePreco();
   window.scrollTo({ top: 0 });
