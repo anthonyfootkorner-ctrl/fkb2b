@@ -12846,7 +12846,7 @@ async function chargerPilotage() {
   if (!corps) return;
   const { du, au } = pilDates(PIL.periode), jeton = ++PIL.chargement;
   corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
-  PIL.voirTout = { bas: false, offert: false };
+  PIL.voirTout = { bas: false, offert: false, offert_op: false }; PIL.voirOps = false;
   let d;
   try { d = await api("/rest/v1/rpc/pilotage_remises", { corps: { p_magasins: PIL.choisis.length ? PIL.choisis : null, p_du: du, p_au: au, p_groupe: PIL.groupe } }); }
   catch (e) {
@@ -12975,7 +12975,9 @@ function dessinerPilVerif() {
   const zone = document.getElementById("pil-verif"), d = PIL.donnees;
   if (!zone || !d) return;
   const toutes = d.alertes || [], total = Number(d.alertes_total) || toutes.length;
-  const nb = e => toutes.filter(a => e === "attente" ? !a.etat : a.etat === e).length;
+  // les articles offerts à côté d'un article payé au moins aussi cher (opération « 1 acheté = 1 offert ») sont rangés à part
+  const principales = toutes.filter(a => a.type_alerte !== "offert_op"), ops = toutes.filter(a => a.type_alerte === "offert_op");
+  const nb = e => principales.filter(a => e === "attente" ? !a.etat : a.etat === e).length;
   const visible = a => PIL.etat === "tout" || (PIL.etat === "attente" ? !a.etat : a.etat === PIL.etat);
   const decision = a => !a.etat
     ? `<span class="pil-dec"><button class="oui" onclick="pilTrancher(${a.ligne_id}, 'ok')">✓ Justifiée</button><button class="non" onclick="pilTrancher(${a.ligne_id}, 'ko')">✕ Anomalie</button></span>`
@@ -12993,6 +12995,21 @@ function dessinerPilVerif() {
   };
   const nBas = toutes.filter(a => a.type_alerte === "bas").length, nOff = toutes.filter(a => a.type_alerte === "offert").length;
   const rien = PIL.etat === "attente" ? "Rien à traiter 👍" : "Rien dans cette liste.";
+  const parMag = new Map();
+  ops.forEach(a => { const m = parMag.get(a.magasin) || { nom: a.nom || a.magasin, n: 0, valeur: 0, du: a.jour, au: a.jour, attente: 0 };
+    m.n++; m.valeur += Number(a.prix_fiche) || 0; if (!a.etat) m.attente++; if (a.jour < m.du) m.du = a.jour; if (a.jour > m.au) m.au = a.jour; parMag.set(a.magasin, m); });
+  const blocOps = !ops.length ? "" : `
+    <h3>Opérations « 1 acheté = 1 offert » probables <span class="pil-compte clair">${ops.length} article${ops.length > 1 ? "s" : ""}</span></h3>
+    <div class="pil-aide">Article offert sur un ticket où un autre article, au moins aussi cher, a été payé. Ce n'est pas compté dans « À traiter » :
+      vérifiez que le magasin avait bien une opération en cours. Le détail ligne par ligne reste disponible.</div>
+    <div class="pil-defile"><table class="pil-table"><thead><tr><th>Magasin</th><th class="num">Articles offerts</th><th class="num">Valeur au prix de base</th><th>Du</th><th>Au</th></tr></thead>
+      <tbody>${[...parMag.values()].sort((x, y) => y.n - x.n).map(m => `<tr><td>${echapperHTML(m.nom)}</td><td class="num">${pilNb(m.n)}</td>
+        <td class="num">${pilEur(m.valeur)}</td><td>${pilJour(m.du)}</td><td>${pilJour(m.au)}</td></tr>`).join("")}</tbody></table></div>
+    <a class="pil-voir" onclick="PIL.voirOps = !PIL.voirOps; dessinerPilVerif()">${PIL.voirOps ? "Masquer le détail" : "Voir le détail ligne par ligne →"}</a>
+    ${PIL.voirOps ? table("offert_op", [["Magasin"], ["Date"], ["N° vente"], ["Vendeur"], ["Article offert"], ["Prix de base", 1], ["Payé le plus cher", 1], ["Reste du ticket", 1], ["Décision"]],
+      a => `<td>${echapperHTML(a.nom || a.magasin)}</td><td>${quand(a)}</td><td>${a.vente}</td><td>${echapperHTML(a.vendeur || "—")}</td>
+            <td>${echapperHTML(a.designation || "")} · ${echapperHTML(a.reference)}</td><td class="num">${eur(Number(a.prix_fiche) || 0)}</td>
+            <td class="num">${eur(Number(a.fiche_payee) || 0)}</td><td class="num"><b>${eur(Number(a.ticket) || 0)}</b></td>`, rien) : ""}`;
   zone.innerHTML = `
     <h2>À vérifier <span class="pil-compte">${nb("attente")}</span></h2>
     <div class="pil-aide">Une alerte n'est pas une faute : geste commercial, produit abîmé, échange… Le superviseur tranche chaque ligne :
@@ -13004,18 +13021,20 @@ function dessinerPilVerif() {
     </div>
     <h3>Prix anormalement bas <span class="pil-compte clair">${nBas} vente${nBas > 1 ? "s" : ""}</span></h3>
     <div class="pil-aide">Payé au moins ${Number(d.pct)} % et ${Number(d.eur)} € sous le prix habituel du même produit. Saisons en cours
-      (${echapperHTML((d.saisons_en_cours || []).join(", "))}) : tous les magasins comparés entre eux. Anciennes saisons : les outlets entre eux, les autres magasins entre eux.</div>
+      (${echapperHTML((d.saisons_en_cours || []).join(", "))}) : tous les magasins comparés entre eux. Anciennes saisons : les outlets entre eux, les autres magasins entre eux.
+      Du plus fort écart au plus faible.</div>
     ${table("bas", [["Magasin"], ["Date"], ["N° vente"], ["Vendeur"], ["Produit"], ["Saison"], ["Habituel", 1], ["Payé", 1], ["Écart", 1], ["Décision"]],
       a => `<td>${echapperHTML(a.nom || a.magasin)}</td><td>${quand(a)}</td><td>${a.vente}</td><td>${echapperHTML(a.vendeur || "—")}</td>
             <td>${echapperHTML(a.designation || "")} · ${echapperHTML(a.reference)}${a.taille ? " · " + echapperHTML(a.taille) : ""}</td><td>${echapperHTML(a.saison || "")}</td>
             <td class="num">${pilEur(a.habituel)}</td><td class="num"><b>${pilEur(a.paye)}</b></td>
             <td class="num">−${a.habituel > 0 ? Math.round(100 * (1 - a.paye / a.habituel)) : 0} %</td>`, rien)}
     <h3>Articles offerts sous 100 € de ticket <span class="pil-compte clair">${nOff} article${nOff > 1 ? "s" : ""}</span></h3>
-    <div class="pil-aide">Un article offert est normal à partir de 100 € d'achat : ceux-là ne comptent pas dans le taux de remise. Ceux-ci ont été offerts sur un ticket plus petit.</div>
+    <div class="pil-aide">Un article offert est normal à partir de 100 € d'achat : ceux-là ne comptent pas dans le taux de remise. Ceux-ci ont été offerts sur un ticket plus petit, sans article payé aussi cher : d'abord ceux offerts seuls sur leur ticket, puis du plus cher au moins cher.</div>
     ${table("offert", [["Magasin"], ["Date"], ["N° vente"], ["Vendeur"], ["Article offert"], ["Prix de base", 1], ["Reste du ticket", 1], ["Décision"]],
       a => `<td>${echapperHTML(a.nom || a.magasin)}</td><td>${quand(a)}</td><td>${a.vente}</td><td>${echapperHTML(a.vendeur || "—")}</td>
             <td>${echapperHTML(a.designation || "")} · ${echapperHTML(a.reference)}</td><td class="num">${eur(Number(a.prix_fiche) || 0)}</td>
-            <td class="num"><b>${eur(Number(a.ticket) || 0)}</b></td>`, rien)}`;
+            <td class="num"><b>${eur(Number(a.ticket) || 0)}</b></td>`, rien)}
+    ${blocOps}`;
 }
 
 async function pilTrancher(ligneId, etat) {
@@ -13087,7 +13106,7 @@ function exporterPilotage() {
         ...mags.map(m => [m.nom, m.outlet ? "oui" : "", m.ca, Number(m.base), Number(m.base) - m.ca, arr(m.tx), arr(m.p20), arr(m.t20), m.al, m.of])] },
     { nom: "À vérifier", gras: [1], figer: 1, largeurs: [22, 20, 12, 8, 12, 16, 18, 30, 8, 10, 12, 12, 10, 12, 12, 30, 22, 12],
       lignes: [["Type", "Magasin", "Date", "Heure", "N° vente", "Vendeur", "Référence", "Désignation", "Taille", "Saison", "Prix de base", "Prix habituel", "Payé", "Écart €", "Reste du ticket", "Décision", "Motif", "Par"],
-        ...(d.alertes || []).map(a => [a.type_alerte === "bas" ? "Prix anormalement bas" : "Offert sous 100 €", a.nom || a.magasin, a.jour, String(a.heure || "").slice(0, 5), a.vente,
+        ...(d.alertes || []).map(a => [a.type_alerte === "bas" ? "Prix anormalement bas" : a.type_alerte === "offert_op" ? "Offert, opération 1+1 probable" : "Offert sous 100 €", a.nom || a.magasin, a.jour, String(a.heure || "").slice(0, 5), a.vente,
           a.vendeur || "", a.reference, a.designation || "", a.taille || "", a.saison || "", Number(a.prix_fiche) || 0, a.habituel == null ? "" : Number(a.habituel), Number(a.paye) || 0,
           Number(a.ecart) || 0, Number(a.ticket) || 0, a.etat === "ok" ? "Justifiée" : a.etat === "ko" ? "Anomalie" : "À traiter", a.motif || "", a.par_email || ""])] },
   ];
