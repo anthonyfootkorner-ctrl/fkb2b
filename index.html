@@ -12746,7 +12746,7 @@ const pilSeul = () => PIL.choisis.length === 1 ? PIL.choisis[0] : (pilMagasins()
    Le périmètre est appliqué par la base (table dash_apercu lue par dash_mes_magasins) : chaque page et chaque
    calcul suit, réassort compris. Ici : le sélecteur, le bandeau, et le rechargement. */
 const APERCU = { candidats: null, actif: null };
-const apercuPossible = () => ["admin", "admin_commercial"].includes(MON_ROLE);
+const apercuPossible = () => !VUE_MAGASIN && ["admin", "admin_commercial"].includes(MON_ROLE);
 async function chargerApercu() {
   if (!apercuPossible() || APERCU.candidats !== null) return;
   const [c, e] = await Promise.all([
@@ -13940,13 +13940,16 @@ function affVue(magasin) { AFF.vueMag = !!magasin; if (AFF.vueMag && AFF.onglet 
 // Le lien du menu n'apparaît que pour qui a au moins un magasin affilié (droits calculés en SQL).
 async function activerLienAffilie() {
   try {
-    AFF.magasins = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }) || [];
-    if (!AFF.magasins.length) return;
-    try { const dr = await api("/rest/v1/rpc/affil_mes_droits", { corps: {} }); AFF.gestion = dr?.gestion === true; AFF.cout = dr?.cout === true; } catch (e) { AFF.gestion = false; AFF.cout = false; }
+    // la liste n'est rangée dans AFF qu'une fois les droits connus : l'écran ne doit pas se dessiner avec un état à moitié chargé
+    let M = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }) || [], gestion = false, cout = false;
+    if (!M.length) return;
+    try { const dr = await api("/rest/v1/rpc/affil_mes_droits", { corps: {} }); gestion = dr?.gestion === true; cout = dr?.cout === true; } catch (e) { /* aucun droit de gestion */ }
     if (VUE_BOUTIQUE) {   // vue boutique : seulement ce magasin, tel qu'il se voit
-      AFF.magasins = AFF.magasins.filter(m => m.code === VUE_BOUTIQUE); AFF.magasin = VUE_BOUTIQUE; AFF.gestion = false; AFF.cout = false; AFF.vueMag = true;
-      if (!AFF.magasins.length) return;
+      M = M.filter(m => m.code === VUE_BOUTIQUE); gestion = false; cout = false;
+      if (!M.length) return;
+      AFF.magasin = VUE_BOUTIQUE; AFF.vueMag = true;
     }
+    AFF.gestion = gestion; AFF.cout = cout; AFF.magasins = M;
     // un admin le trouve dans le menu DASHBOARD ; l'affilié garde un lien direct dans la barre
     if (affG()) {
       document.getElementById("lien-affilies-dash").style.display = "";
