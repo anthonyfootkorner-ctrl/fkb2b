@@ -2968,6 +2968,7 @@ function basculerReception(k) {
 function router() {
   const h = location.hash || "#/";
   const [, route, ...args] = h.split("/");
+  if (DASH_RESTREINT && ROUTES_HORS_PILOTAGE.includes(route)) { location.hash = "#/pilotage"; return; }
   document.querySelectorAll("main .vue").forEach(v => v.classList.remove("active"));
   document.getElementById("prod-barre").classList.remove("visible");
   if (route === "collection") {
@@ -11128,6 +11129,7 @@ async function telechargerHebdo(chemin) {
 
 // Valeur du stock : rôle admin / admin commercial, ou accès nominatif (consulter / gérer)
 async function activerLienValeurStock() {
+  if (VUE_BOUTIQUE) return;
   try {
     const niveau = await api("/rest/v1/rpc/vs_mon_niveau", { corps: {} });
     if (niveau) {
@@ -11140,6 +11142,7 @@ async function activerLienValeurStock() {
 }
 
 async function activerLienHebdo() {
+  if (VUE_BOUTIQUE) return;
   try {
     const acces = await api("/rest/v1/rpc/reporting_mes_acces", { corps: {} });
     if ((acces || []).length) {
@@ -14733,16 +14736,23 @@ function affExporterReleve() {
   telechargerXlsx(`RELEVE_${r.magasin}_${String(r.semaine_du).replace(/-/g, "")}.xlsx`, affFeuillesReleve(r));
 }
 
+let DASH_RESTREINT = false;   // compte d'un magasin affilié : Pilotage secteur seulement
+const ROUTES_HORS_PILOTAGE = ["dashboard", "reporting", "reassort", "hebdo", "valeur-stock", "non-livrable"];
 // Le menu n'apparaît que pour qui a au moins un magasin (droits calculés en SQL).
 async function activerLienDashboard() {
   try {
     let codes = await api("/rest/v1/rpc/dash_mes_magasins", { corps: {} });
     if (VUE_BOUTIQUE) codes = (codes || []).filter(c => c === VUE_BOUTIQUE);
+    // Un magasin affilié (ou l'admin qui regarde comme lui) n'a que le Pilotage secteur (demande d'Anthony du 02/12) ;
+    // le serveur refuse de toute façon la page avec la marge à ces comptes (dash_restreint).
+    DASH_RESTREINT = !!VUE_BOUTIQUE || (await api("/rest/v1/rpc/dash_restreint", { corps: {} }).catch(() => false)) === true;
     if ((codes || []).length) {
       document.getElementById("lien-dashboard").style.display = "";
-      document.querySelectorAll(".lien-dash-magasins").forEach(a => a.style.display = "");
-      document.getElementById("lien-dashboard-tete").href = "#/dashboard";
+      document.querySelectorAll(".lien-dash-magasins").forEach(a =>
+        a.style.display = DASH_RESTREINT && a.getAttribute("href") !== "#/pilotage" ? "none" : "");
+      document.getElementById("lien-dashboard-tete").href = DASH_RESTREINT ? "#/pilotage" : "#/dashboard";
     }
+    if (DASH_RESTREINT && ROUTES_HORS_PILOTAGE.includes(location.hash.split("/")[1])) location.hash = "#/pilotage";
   } catch (e) { /* pas de dashboard pour ce compte */ }
 }
 
