@@ -2534,7 +2534,11 @@ async function init() {
     VUE_MAGASIN = VUE_ADMIN_SP2000 || !!VUE_BOUTIQUE || /^TEST/i.test(clientActif.compte || "");
     if (VUE_MAGASIN) {
       document.body.classList.add("vue-magasin");
-      if (VUE_BOUTIQUE) document.body.classList.add("vue-boutique");
+      if (VUE_BOUTIQUE) {
+        document.body.classList.add("vue-boutique");
+        // ces deux entrées ont été ouvertes plus haut au titre du rôle admin : un magasin ne les a pas
+        ["lien-valeur-stock", "lien-hebdo"].forEach(id => document.getElementById(id).style.display = "none");
+      }
       if (VUE_ADMIN_SP2000) {
         document.body.classList.add("vue-admin-sp2000");
         const retour = Object.assign(document.createElement("button"), {
