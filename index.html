@@ -2512,7 +2512,7 @@ async function init() {
        affilié — son catalogue, son dashboard, son espace affilié, et rien du personnel. Affichage seulement : le serveur voit
        toujours un admin, l'envoi de commande reste désactivé. */
     let boutiques = [];
-    if (estAdmin) {
+    if (estStaff) {   // admin, ou gestionnaire des affiliés (Walid) : la fonction ne renvoie que les magasins qu'on a le droit de voir
       const aff = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }).catch(() => []);
       boutiques = MES_SOCIETES.filter(x => x.id_fastmag && (aff || []).some(m => String(m.id_fastmag || "") === String(x.id_fastmag)))
         .map(x => Object.assign({}, x, { boutique: (aff.find(m => String(m.id_fastmag) === String(x.id_fastmag)) || {}).code }));
