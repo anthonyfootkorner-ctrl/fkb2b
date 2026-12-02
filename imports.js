@@ -1092,8 +1092,26 @@ async function executerStockMagasins(analyse, surProgres) {
   const rows = garderMagasinsConnus([...parCle.values()].filter(r => r.quantite > 0).map(({ valeur, ...r }) => ({
     ...r, prix_achat: valeur > 0 ? Math.round(100 * valeur / r.quantite) / 100 : null })), connus, surProgres);
   // magasins du fichier (même ceux dont tout le stock est à zéro) : eux seuls sont remplacés
-  const magasinsFichier = [...new Set([...parCle.values()].map(r => r.magasin))].filter(m => connus.has(m)).sort();
+  let magasinsFichier = [...new Set([...parCle.values()].map(r => r.magasin))].filter(m => connus.has(m)).sort();
   if (!rows.length) throw new Error("aucune ligne de stock boutique exploitable (CENTRAL et WEB sont ignorés)");
+  /* Une seule source par magasin (demande d'Anthony du 02/12) : les magasins tenus à jour chaque matin par la relève
+     automatique du fichier de 7h (Stock_Theorique-tout_mag, SFTP) ne sont plus remplacés par ce dépôt manuel. Il ne
+     sert plus qu'aux magasins que la relève ne couvre pas, ou à tous si elle est en panne depuis plus de 3 jours. */
+  const auto = new Set(await api("/rest/v1/rpc/stock_magasins_auto", { corps: {} }).catch(() => []) || []);
+  const dejaAuto = magasinsFichier.filter(m => auto.has(m));
+  if (dejaAuto.length) {
+    magasinsFichier = magasinsFichier.filter(m => !auto.has(m));
+    for (let i = rows.length - 1; i >= 0; i--) if (auto.has(rows[i].magasin)) rows.splice(i, 1);
+    surProgres(`${dejaAuto.length} magasins déjà mis à jour par la relève automatique de 7h : laissés tels quels`);
+    if (!magasinsFichier.length) {
+      await apiFonction("journal", { entree: {
+        fichier: analyse.fichier, modele: "stock_magasins", empreinte: analyse.empreinte,
+        lignes_lues: analyse.lues, crees: 0, maj: 0, inchanges: 0,
+        quarantaine: analyse.quarantaine.length, statut: "OK" } });
+      surProgres("stock boutiques : rien à importer, tous les magasins du fichier sont tenus à jour par la relève automatique de 7h");
+      return 0;
+    }
+  }
   surProgres(`remplacement du stock de ${magasinsFichier.length} magasins… (${ignorees} ligne${ignorees > 1 ? "s" : ""} CENTRAL/WEB ignorée${ignorees > 1 ? "s" : ""})`);
   // Seuls les magasins présents dans le fichier sont remplacés : l'export quotidien ne couvre pas tout le
   // réseau, et il effaçait le stock des franchises chargé par l'export complet (24/11/2026).
