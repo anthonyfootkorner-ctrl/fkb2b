@@ -13613,8 +13613,8 @@ function exporterPilStocks() {
 }
 
 /* ---- Pilotage secteur · onglet Arrivages ----
-   Ce qui va arriver : en route vers les succursales choisies (parti du central ou en préparation), et attendu au central
-   (commandes fournisseurs). Calcul : pilotage_arrivages. */
+   Ce qui va arriver : en route vers les succursales choisies (parti du central ou en préparation).
+   Les « attendus au central » (commandes fournisseurs) ont été retirés de cet écran le 02/12/2026. Calcul : pilotage_arrivages. */
 async function chargerPilArrivages() {
   const corps = document.getElementById("pil-corps");
   if (!corps) return;
@@ -13642,7 +13642,7 @@ const pilDateCourte = j => j ? new Date(j).toLocaleDateString("fr-FR", { day: "n
 function dessinerPilArrivages() {
   const corps = document.getElementById("pil-corps"), d = PIL.arrivages;
   if (!corps || !d) return;
-  const t = d.total || {}, c = d.central?.total || {}, mags = d.magasins || [], seul = pilSeul();
+  const t = d.total || {}, mags = d.magasins || [], seul = pilSeul();
   const aVenir = (Number(t.transit) || 0) + (Number(t.preparation) || 0);
   const nouveaux = (d.produits || []).filter(p => p.nouveau && p.aVenir > 0);
   const carte = (val, lib, note, cle) => `<div class="pil-kpi${cle ? " cle" : ""}"><div class="val">${val}</div><div class="lib">${lib}</div><div class="note">${note}</div></div>`;
@@ -13654,7 +13654,6 @@ function dessinerPilArrivages() {
       ${carte(pilNb(t.transit), "En transit", `parties du central · <b>${pilNb(t.bl_transit)}</b> BL`)}
       ${carte(pilNb(t.preparation), "En préparation", `réservées au central · <b>${pilNb(t.bl_preparation)}</b> BL`)}
       ${carte(pilNb(nouveaux.length), "Nouveautés", `références ni en stock ni vendues : <b>${pilNb(nouveaux.reduce((s, p) => s + p.aVenir, 0))}</b> pièces`)}
-      ${carte(pilNb(c.pieces), "Attendu au central", `<b>${pilNb(c.receptions)}</b> réceptions fournisseurs · ${pilNb(c.refs)} références`)}
     </section>
     ${aVenir ? `<section class="pil-carte">
       <h2>En route vers ${seul ? echapperHTML(mags[0]?.nom || "ce magasin") : "vos magasins"}</h2>
@@ -13674,9 +13673,8 @@ function dessinerPilArrivages() {
     </section>
     <section class="pil-carte" id="pil-arr-produits"></section>
     <section class="pil-carte" id="pil-arr-bls"></section>`
-    : `<section class="pil-carte"><h2>En route vers vos magasins</h2><div class="pil-vide">Rien en transit ni en préparation pour ce périmètre. Données du ${fraicheur(d.maj_transit)}.</div></section>`}
-    <section class="pil-carte forte" id="pil-arr-central"></section>`;
-  dessinerPilArrProduits(); dessinerPilArrBls(); dessinerPilArrCentral();
+    : `<section class="pil-carte"><h2>En route vers vos magasins</h2><div class="pil-vide">Rien en transit ni en préparation pour ce périmètre. Données du ${fraicheur(d.maj_transit)}.</div></section>`}`;
+  dessinerPilArrProduits(); dessinerPilArrBls();
 }
 
 function dessinerPilArrProduits() {
@@ -13715,26 +13713,6 @@ function dessinerPilArrBls() {
     ${L.length > 12 ? `<a class="pil-voir" onclick="PIL.arrBlsTout = !PIL.arrBlsTout; dessinerPilArrBls()">${PIL.arrBlsTout ? "Réduire la liste" : `Voir les ${L.length} BL →`}</a>` : ""}`;
 }
 
-function dessinerPilArrCentral() {
-  const zone = document.getElementById("pil-arr-central"), d = PIL.arrivages;
-  if (!zone || !d) return;
-  const c = d.central || {}, R = c.receptions || [], P = c.produits || [], montre = PIL.arrCentralTout ? P : P.slice(0, 15);
-  const aujourdhui = new Date().toISOString().slice(0, 10);
-  zone.innerHTML = `<h2>Attendu au central <span class="pil-compte">${pilNb(c.total?.pieces)} pièces</span></h2>
-    <div class="pil-aide">Les commandes fournisseurs pas encore réceptionnées : ce qui alimentera les prochains réassorts. C'est commun à tous les magasins.
-      Une date dépassée signale une livraison en retard${d.maj_central ? ` (données du ${new Date(d.maj_central).toLocaleDateString("fr-FR")})` : ""}.</div>
-    ${R.length ? `<div class="pil-grille deux" style="align-items:start">
-      <div><h3>Par réception</h3><div class="pil-defile"><table class="pil-table"><thead><tr><th>N°</th><th>Fournisseur</th><th class="num">Date prévue</th><th class="num">Pièces</th><th class="num">Références</th></tr></thead>
-        <tbody>${R.map(r => `<tr><td>${echapperHTML(String(r.numero))}</td><td>${pilLogo(r.marque || r.fournisseur || "", "pil-logo-mini")}${echapperHTML(r.fournisseur || r.marque || "")}</td>
-          <td class="num">${r.date_prevue && r.date_prevue < aujourdhui ? `<span class="pil-etiquette orange">${pilDateCourte(r.date_prevue)}</span>` : pilDateCourte(r.date_prevue)}</td>
-          <td class="num"><b>${pilNb(r.pieces)}</b></td><td class="num">${pilNb(r.refs)}</td></tr>`).join("")}</tbody></table></div></div>
-      <div><h3>Par produit</h3><div class="pil-defile"><table class="pil-table"><thead><tr><th></th><th>Produit</th><th>Marque</th><th class="num">Date prévue</th><th class="num">Pièces attendues</th></tr></thead>
-        <tbody>${montre.map(p => `<tr><td class="pil-photo">${pilVignette(p)}</td><td>${echapperHTML(p.designation || "")}<br><span class="pil-ref">${echapperHTML(p.reference)}</span></td>
-          <td>${echapperHTML(p.marque || "")}</td><td class="num">${pilDateCourte(p.date_prevue)}</td><td class="num"><b>${pilNb(p.pieces)}</b></td></tr>`).join("")}</tbody></table></div>
-        ${P.length > 15 ? `<a class="pil-voir" onclick="PIL.arrCentralTout = !PIL.arrCentralTout; dessinerPilArrCentral()">${PIL.arrCentralTout ? "Réduire la liste" : `Voir les ${P.length} produits →`}</a>` : ""}</div>
-    </div>` : `<div class="pil-vide">Aucune réception fournisseur en attente.</div>`}`;
-}
-
 function exporterPilArrivages() {
   const d = PIL.arrivages;
   if (!d) { alert("Rien à exporter."); return; }
@@ -13747,10 +13725,7 @@ function exporterPilArrivages() {
         ...(d.produits || []).filter(p => p.aVenir > 0).map(p => [p.reference, p.designation || "", p.marque || "", pilCat(p.categorie), p.nouveau ? "oui" : "", p.aVenir, p.transit, p.preparation, p.nmag, p.stock, p.vendu])] },
     { nom: "BL", gras: [1], figer: 1, largeurs: [14, 26, 16, 12, 10, 12],
       lignes: [["N° BL", "Magasin", "État", "Date", "Pièces", "Références"],
-        ...(d.bls || []).map(b => [b.bl || "", b.magasin, b.etat === "transit" ? "En transit" : b.etat === "bloque" ? "Réservé non livrable" : "En préparation", b.expedie_le || "", Number(b.pieces), Number(b.refs)])] },
-    { nom: "Attendu au central", gras: [1], figer: 1, largeurs: [18, 34, 16, 14, 14],
-      lignes: [["Référence", "Désignation", "Marque", "Date prévue", "Pièces attendues"],
-        ...(d.central?.produits || []).map(p => [p.reference, p.designation || "", p.marque || "", p.date_prevue || "", Number(p.pieces)])] }]);
+        ...(d.bls || []).map(b => [b.bl || "", b.magasin, b.etat === "transit" ? "En transit" : b.etat === "bloque" ? "Réservé non livrable" : "En préparation", b.expedie_le || "", Number(b.pieces), Number(b.refs)])] }]);
 }
 
 async function rendreReporting() {
