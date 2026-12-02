@@ -542,7 +542,7 @@
   .table-valid td .sous { display: block; font-size: 11.5px; color: var(--encre2); margin-top: 6px; text-transform: capitalize; }
   .table-valid td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .table-valid tfoot td { border-top: 2px solid var(--encre); border-bottom: 0; font-weight: 600; }
-  body.vue-magasin #lien-backoffice, body.vue-magasin #lien-dashboard, body.vue-magasin #lien-affilie,
+  body.vue-magasin #lien-backoffice, body.vue-magasin:not(.vue-boutique) #lien-dashboard, body.vue-magasin:not(.vue-boutique) #lien-affilie,
   body.vue-magasin #lien-receptions, body.vue-magasin:not(.vue-admin-sp2000) #lien-prospects { display: none !important; }
   .prospect-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end;
     background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 18px; max-width: 980px; }
@@ -2367,6 +2367,7 @@ let MES_SOCIETES = [], estAdmin = false;
 // approuve les commandes, l'ADV les marque intégrées dans Fastmag.
 let MON_ROLE = null, MON_NOM = null, estStaff = false, peutApprouver = false, peutIntegrer = false;
 let VUE_MAGASIN = false;   // admin qui regarde le site comme un magasin (compte TEST…)
+let VUE_BOUTIQUE = null;   // admin qui regarde le site comme une boutique affiliée : code du magasin (CHAMBERY…), sinon null
 /* Vue admin SP2000 (demande d'Anthony 01/12) : l'admin voit le site comme JC — sélecteur des
    magasins Sport 2000, page Prospects limitée au réseau Sport 2000, pas de menus du personnel. */
 let VUE_ADMIN_SP2000 = false;
@@ -2507,21 +2508,33 @@ async function init() {
     let memoStaff = null;
     try { memoStaff = localStorage.getItem("fkb2b-staff-societe"); } catch {}
     VUE_ADMIN_SP2000 = estAdmin && memoStaff === "VUE:SP2000";
+    /* Vue boutique (demande d'Anthony du 02/12) : « Voir comme : boutique Chambéry » montre le site comme le compte du magasin
+       affilié — son catalogue, son dashboard, son espace affilié, et rien du personnel. Affichage seulement : le serveur voit
+       toujours un admin, l'envoi de commande reste désactivé. */
+    let boutiques = [];
+    if (estAdmin) {
+      const aff = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }).catch(() => []);
+      boutiques = MES_SOCIETES.filter(x => x.id_fastmag && (aff || []).some(m => String(m.id_fastmag || "") === String(x.id_fastmag)))
+        .map(x => Object.assign({}, x, { boutique: (aff.find(m => String(m.id_fastmag) === String(x.id_fastmag)) || {}).code }));
+    }
+    const boutiqueChoisie = boutiques.find(x => memoStaff === "BOUTIQUE:" + x.id) || null;
     if (VUE_ADMIN_SP2000) {
       MES_SOCIETES = MES_SOCIETES.filter(x => (x.reseau || "").toUpperCase() === "SPORT 2000");
       let memo = null; try { memo = localStorage.getItem(CLE_SOCIETE()); } catch {}
       clientActif = MES_SOCIETES.find(x => x.id === memo) || MES_SOCIETES.find(x => !x.prospect) || MES_SOCIETES[0];
       rendreSelecteurSociete();
     } else {
-    clientActif = internes.find(x => x.id === memoStaff) || { nom: titre, famille_tarifaire: "", id_fastmag: null, compte: "ADMIN" };
-    rendreSelecteurStaff(titre, internes);
+    clientActif = boutiqueChoisie || internes.find(x => x.id === memoStaff) || { nom: titre, famille_tarifaire: "", id_fastmag: null, compte: "ADMIN" };
+    rendreSelecteurStaff(titre, internes, boutiques, boutiqueChoisie);
     }
+    VUE_BOUTIQUE = boutiqueChoisie ? boutiqueChoisie.boutique : null;
     /* Vue magasin (demande d'Anthony du 30/11) : agir pour un compte de test (compte « TEST… »,
        ex. TEST VUE SP2000) montre le site EXACTEMENT comme un magasin — plus de menus du personnel,
        panier séparé. Seul le sélecteur reste, pour revenir. Le serveur, lui, voit toujours un admin. */
-    VUE_MAGASIN = VUE_ADMIN_SP2000 || /^TEST/i.test(clientActif.compte || "");
+    VUE_MAGASIN = VUE_ADMIN_SP2000 || !!VUE_BOUTIQUE || /^TEST/i.test(clientActif.compte || "");
     if (VUE_MAGASIN) {
       document.body.classList.add("vue-magasin");
+      if (VUE_BOUTIQUE) document.body.classList.add("vue-boutique");
       if (VUE_ADMIN_SP2000) {
         document.body.classList.add("vue-admin-sp2000");
         const retour = Object.assign(document.createElement("button"), {
@@ -2711,14 +2724,15 @@ async function convertirProspect(id, nom) {
   } catch (e) { alert("Conversion impossible : " + (e?.donnees?.message || e?.message || e)); }
 }
 
-function rendreSelecteurStaff(titre, internes) {
+function rendreSelecteurStaff(titre, internes, boutiques = [], boutiqueChoisie = null) {
   const zone = document.getElementById("societe-nom");
-  if (!internes.length) { zone.textContent = titre; return; }
+  if (!internes.length && !boutiques.length) { zone.textContent = titre; return; }
   zone.innerHTML = `<select class="staff-agir" title="Agir pour un compte interne : précommande, catalogue à ses tarifs"
       onchange="agirPourStaff(this.value)">
     <option value="">${echapperHTML(titre)}</option>
     ${estAdmin ? `<option value="VUE:SP2000">Voir comme : admin SP2000 (JC)</option>` : ""}
-    ${internes.map(x => `<option value="${x.id}"${x.id === clientActif.id ? " selected" : ""}>Agir pour : ${
+    ${boutiques.map(x => `<option value="BOUTIQUE:${x.id}"${boutiqueChoisie && boutiqueChoisie.id === x.id ? " selected" : ""}>Voir comme : boutique ${echapperHTML(x.nom || x.compte)}</option>`).join("")}
+    ${internes.map(x => `<option value="${x.id}"${!boutiqueChoisie && x.id === clientActif.id ? " selected" : ""}>Agir pour : ${
       echapperHTML((x.prospect ? "PROSPECT · " : "") + (x.id_fastmag ? x.id_fastmag + ") " : "") + (x.nom || x.compte) + (x.prospect && x.ville ? " (" + x.ville + ")" : ""))}</option>`).join("")}
   </select>`;
 }
@@ -13929,6 +13943,10 @@ async function activerLienAffilie() {
     AFF.magasins = await api("/rest/v1/rpc/affil_mes_magasins", { corps: {} }) || [];
     if (!AFF.magasins.length) return;
     try { const dr = await api("/rest/v1/rpc/affil_mes_droits", { corps: {} }); AFF.gestion = dr?.gestion === true; AFF.cout = dr?.cout === true; } catch (e) { AFF.gestion = false; AFF.cout = false; }
+    if (VUE_BOUTIQUE) {   // vue boutique : seulement ce magasin, tel qu'il se voit
+      AFF.magasins = AFF.magasins.filter(m => m.code === VUE_BOUTIQUE); AFF.magasin = VUE_BOUTIQUE; AFF.gestion = false; AFF.cout = false; AFF.vueMag = true;
+      if (!AFF.magasins.length) return;
+    }
     // un admin le trouve dans le menu DASHBOARD ; l'affilié garde un lien direct dans la barre
     if (affG()) {
       document.getElementById("lien-affilies-dash").style.display = "";
@@ -14715,7 +14733,8 @@ function affExporterReleve() {
 // Le menu n'apparaît que pour qui a au moins un magasin (droits calculés en SQL).
 async function activerLienDashboard() {
   try {
-    const codes = await api("/rest/v1/rpc/dash_mes_magasins", { corps: {} });
+    let codes = await api("/rest/v1/rpc/dash_mes_magasins", { corps: {} });
+    if (VUE_BOUTIQUE) codes = (codes || []).filter(c => c === VUE_BOUTIQUE);
     if ((codes || []).length) {
       document.getElementById("lien-dashboard").style.display = "";
       document.querySelectorAll(".lien-dash-magasins").forEach(a => a.style.display = "");
@@ -14731,6 +14750,7 @@ async function chargerMagasinsDash() {
   let codes = [];
   try { codes = await api("/rest/v1/rpc/dash_mes_magasins", { corps: {} }) || []; }
   catch (e) { return `Accès impossible : ${echapperHTML((e.donnees?.message || e.message || "").slice(0, 160))}`; }
+  if (VUE_BOUTIQUE) codes = codes.filter(c => c === VUE_BOUTIQUE);
   if (!codes.length) return "Aucun magasin ne vous est ouvert sur ce dashboard. L'accès se donne magasin par magasin : demandez-le à un administrateur (écran Utilisateurs).";
   const liste = await api("/rest/v1/magasins?select=code,nom,groupe,ordre&actif=eq.true&order=ordre,nom").catch(() => []);
   const connus = new Map((liste || []).map(m => [m.code, m]));
