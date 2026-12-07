@@ -14020,6 +14020,10 @@ function affFiltres() {
     ${AFF.magasins.length > 1 ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin :</span>
       ${AFF.magasins.map((m, i) => `<button class="puce-claire dash-chip${AFF.magasin === m.code ? " on" : ""}" onclick="affChoisir(${i})">${echapperHTML(m.nom || m.code)}</button>`).join("")}</div>`
       : `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin : <b>${echapperHTML(affMag().nom || affMag().code)}</b> · affilié depuis le ${affJour(affMag().depuis)}</span></div>`}
+    ${affG() && affMag() ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Début de l'affiliation de <b>${echapperHTML(affMag().nom || affMag().code)}</b> :</span>
+      <input type="date" id="aff-depuis" value="${echapperHTML(String(affMag().depuis || "").slice(0, 10))}">
+      <button class="puce-claire" onclick="affEnregistrerDepuis(this)" title="Les ventes ne sont facturées qu'à partir de cette date. Elle reste enregistrée pour ce magasin.">Enregistrer la date</button>
+      <span class="compte-produits" id="aff-depuis-msg" style="margin:0"></span></div>` : ""}
     ${affGreel() ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Affichage :</span>
       <button class="puce-claire dash-chip${AFF.vueMag ? "" : " on"}" onclick="affVue(false)">Vue gestion</button>
       <button class="puce-claire dash-chip${AFF.vueMag ? " on" : ""}" onclick="affVue(true)" title="L'écran tel que le magasin le voit : sans bouton de gestion, sans prix d'achat ni marge">Vue du magasin ${echapperHTML(affMag().nom || affMag().code)}</button>
@@ -14030,6 +14034,21 @@ function affFiltres() {
         au <input type="date" id="aff-au" value="${au}" max="${auj}" onchange="affDatesPerso()"></span>
       <button class="puce-claire" onclick="affCharger()">↻ Actualiser</button>
       <button class="puce-claire forte" onclick="affExporter()">Exporter en Excel</button></div>` : ""}`;
+}
+/* Date de départ de l'affiliation : choisie par un gestionnaire, enregistrée en base (table affilies). Bloquée dès qu'un relevé est facturé. */
+async function affEnregistrerDepuis(bouton) {
+  const m = affMag(), v = document.getElementById("aff-depuis")?.value, msg = document.getElementById("aff-depuis-msg");
+  if (!m || !v) return;
+  if (v === String(m.depuis || "").slice(0, 10)) { if (msg) msg.textContent = "Date inchangée."; return; }
+  if (!confirm(`Début de l'affiliation de ${m.nom || m.code} : passer du ${affJour(m.depuis)} au ${affJour(v)} ?\n\nLes ventes ne seront facturées qu'à partir de cette date.`)) return;
+  bouton.disabled = true;
+  try {
+    const r = await api("/rest/v1/rpc/affil_depuis_modifier", { corps: { p_magasin: m.code, p_depuis: v } });
+    m.depuis = r.depuis; AFF.releve = null;
+    affFiltres(); affCharger();
+    const z = document.getElementById("aff-depuis-msg");
+    if (z) z.innerHTML = `<b>Date enregistrée.</b>${Number(r.releves_a_recalculer) ? ` ${Number(r.releves_a_recalculer)} relevé(s) déjà figé(s) à recalculer dans « Relevés ».` : ""}`;
+  } catch (e) { bouton.disabled = false; if (msg) msg.innerHTML = `<b style="color:var(--pil-rouge)">${echapperHTML(e.message || String(e))}</b>`; }
 }
 function affChoisir(rang) { const m = AFF.magasins[rang]; if (!m) return; AFF.magasin = m.code; AFF.releve = null; AFF.dec = null; affFiltres(); affCharger(); }
 function affPeriode(p) { AFF.periode = p; affFiltres(); affCharger(); }
