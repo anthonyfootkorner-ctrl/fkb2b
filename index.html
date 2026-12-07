@@ -15102,7 +15102,7 @@ async function vendeursDash(ref) {
   const total = lignes.reduce((t, l) => t + Number(l.ventes || 0), 0);
   const totalStock = lignes.reduce((t, l) => t + Number(l.stock || 0), 0);
   boite.innerHTML = entete + `
-    <div class="compte-produits" style="margin-top:10px">${dashNb(nb)} magasin${nb > 1 ? "s" : ""} vendeur${nb > 1 ? "s" : ""} ${periode}${sansVente ? `, et ${dashNb(sansVente)} magasin${sansVente > 1 ? "s" : ""} avec du stock sans vente` : ""} (succursales + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse).</div>
+    <div class="compte-produits" style="margin-top:10px">${dashNb(nb)} magasin${nb > 1 ? "s" : ""} vendeur${nb > 1 ? "s" : ""} ${periode}${sansVente ? `, et ${dashNb(sansVente)} magasin${sansVente > 1 ? "s" : ""} avec du stock sans vente` : ""} (succursales hors Nantes, Cologne, Oberhausen + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse).</div>
     <table>
       <thead><tr><th>Magasin</th><th>Ventes</th><th>ROS/sem</th><th>Stock</th></tr></thead>
       <tbody>${lignes.map(l => l.magasin
@@ -15471,7 +15471,7 @@ function carteDash(p, options = {}) {
         ${p.ventes != null ? `<span><i>Ventes</i><br>${dashNb(p.ventes)}</span>` : ""}
         ${couverture ? `<span title="${echapperHTML(couverture.titre)}"><i>Couverture</i><br><span class="dash-badge ${couverture.classe}">${couverture.texte}</span></span>` : ""}
         ${p.indice != null ? `<span><i>Indice</i><br><span class="dash-badge rouge">${dashRos(p.indice)}</span></span>` : ""}
-        ${DASH.detenteurs && p.nb_mag_vendeurs != null ? `<span title="magasins qui ont la référence en stock (succursales + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse)"><i>Magasins en stock</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(DASH.detenteurs.get(p.reference) || 0)}</button></span>` : p.nb_mag_vendeurs != null ? `<span title="magasins qui ont vendu la référence sur la période — web et central exclus"><i>Magasins vendeurs</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(p.nb_mag_vendeurs)}</button></span>` : ""}
+        ${DASH.detenteurs && p.nb_mag_vendeurs != null ? `<span title="magasins qui ont la référence en stock (succursales hors Nantes, Cologne, Oberhausen + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse)"><i>Magasins en stock</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(DASH.detenteurs.get(p.reference) || 0)}</button></span>` : p.nb_mag_vendeurs != null ? `<span title="magasins qui ont vendu la référence sur la période — web et central exclus"><i>Magasins vendeurs</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(p.nb_mag_vendeurs)}</button></span>` : ""}
         ${p.tendance != null ? `<span><i>Tendance</i><br>${Number(p.tendance) >= 0 ? "↑ +" : "↓ "}${dashNb(p.tendance)} %</span>` : ""}
       </div>
     </div>
