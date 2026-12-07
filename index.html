@@ -15464,7 +15464,7 @@ function carteDash(p, options = {}) {
       ${options.arrivage ? dashLigneArrivage(p) : ""}
       <div class="chiffres">
         ${p.ros_mag != null ? `<span><i>ROS mag</i><br><span class="dash-badge ${vert ? "ok" : "alerte"}">${dashRos(p.ros_mag)}/sem</span></span>` : ""}
-        ${p.ros_reseau != null ? `<span title="moyenne des magasins qui vendent la référence — web et central exclus"><i>ROS réseau</i><br>${dashRos(p.ros_reseau)}/sem</span>` : ""}
+        ${p.ros_reseau != null ? `<span title="moyenne par magasin qui détient la référence (en stock ou vendue) — succursales hors Nantes, Cologne, Oberhausen + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse"><i>ROS réseau</i><br>${dashRos(p.ros_reseau)}/sem</span>` : ""}
         ${p.stock_mag != null ? `<span><i>Stock mag</i><br>${lienTaillesDash(p.reference, p.stock_mag)}${options.arrivage ? "" : dashTransit(p)}</span>` : !options.arrivage && dashTransit(p) ? `<span><i>À venir</i><br>${dashTransit(p)}</span>` : ""}
         <span title="ce que l'entrepôt central peut encore vous livrer"><i>Stock central</i><br>${lienTaillesDash(p.reference, p.stock_central)}</span>
         ${options.categorie && p.categorie ? `<span><i>Catégorie</i><br>${echapperHTML((DASH_CATS.find(([c]) => c === p.categorie) || [, p.categorie])[1])}</span>` : ""}
