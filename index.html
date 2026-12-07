@@ -14090,32 +14090,34 @@ function affDessinerVersements() {
         <a href="javascript:void 0" onclick="affFiltrer('divers')" style="color:var(--pil-accent)">Voir ces ventes</a></div></div>` : ""}
     <div class="pil-carte"><h2>Par type de vente</h2>
       <div class="pil-aide">Le montant à verser est de ${Math.round(taux * 100)} % du prix retenu, hors taxes. Le prix retenu est le plus élevé des deux : le prix vendu, ou le prix autorisé (celui de la liste des promos, sinon le prix de base).</div>
-      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th>
+      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">À verser TTC</th>
         ${(d.voit_cout && !AFF.vueMag) ? `<th class="num">Prix d'achat</th><th class="num">Marge FK</th>` : `<th class="num">Reste</th>`}</tr></thead><tbody>
         ${["plein", "plus", "liste", "hors", "divers"].map(c => tr(c)).filter(Boolean).map(x => `<tr>
           <td><a href="javascript:void 0" onclick="affFiltrer('${x.cat}')" style="color:inherit">${AFF_CATS[x.cat]}</a></td><td class="num">${pilNb(x.pieces)}</td><td class="num">${affEur(x.ca_ttc)}</td><td class="num">${affEur(x.ca_ht)}</td>
-          <td class="num">${x.du_ht == null ? "—" : affEur(x.du_ht)}</td>
+          <td class="num">${x.du_ht == null ? "—" : affEur(x.du_ht)}</td><td class="num">${affTtc(x.du_ht, m.tva)}</td>
           ${(d.voit_cout && !AFF.vueMag) ? `<td class="num">${x.cat === "divers" ? "—" : affEur(x.cout)}</td><td class="num">${x.cat === "divers" ? "—" : affEur(Number(x.du_ht || 0) - Number(x.cout || 0))}</td>`
             : `<td class="num">${affEur(Number(x.ca_ht) - Number(x.du_ht || 0))}</td>`}</tr>`).join("")}
       </tbody></table></div></div>
     <div class="pil-carte"><h2>Jour par jour</h2>
-      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Jour</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">Reste HT</th><th class="num">« DIVERS » TTC</th></tr></thead><tbody>
+      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Jour</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">À verser TTC</th><th class="num">Reste HT</th><th class="num">« DIVERS » TTC</th></tr></thead><tbody>
         ${(d.jours || []).map(j => `<tr><td>${new Date(j.jour + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</td>
-          <td class="num">${affEur(j.ca_ttc)}</td><td class="num">${affEur(j.ca_ht)}</td><td class="num">${affEur(j.du_ht)}</td>
+          <td class="num">${affEur(j.ca_ttc)}</td><td class="num">${affEur(j.ca_ht)}</td><td class="num">${affEur(j.du_ht)}</td><td class="num">${affTtc(j.du_ht, m.tva)}</td>
           <td class="num">${affEur(Number(j.ca_ht) - Number(j.du_ht))}</td><td class="num">${Number(j.divers_ttc) ? affEur(j.divers_ttc) : "—"}</td></tr>`).join("")}
       </tbody></table></div></div>
     <div class="pil-carte" id="aff-detail"></div>`;
   affDessinerDetail();
 }
+/* montant TTC d'un « à verser » HT (affichage ; les totaux officiels viennent du serveur) */
+function affTtc(ht, tva) { return ht == null ? "—" : affEur(Math.round(Number(ht) * (100 + Number(tva || 20))) / 100); }
 function affFiltrer(cat) { AFF.filtreCat = AFF.filtreCat === cat ? null : cat; AFF.voirTout = false; affDessinerDetail(); document.getElementById("aff-detail")?.scrollIntoView({ behavior: "smooth", block: "start" }); }
 function affTableLignes(L, admin, tva, taux) {
   return `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Jour</th><th>Ticket</th><th>Produit</th><th class="num">Qté</th><th class="num">Prix de base</th>
-    <th class="num">Prix autorisé</th><th class="num">Vendu</th><th>Type</th><th class="num">À verser HT</th>${admin ? `<th class="num">Prix d'achat</th>` : ""}</tr></thead><tbody>
+    <th class="num">Prix autorisé</th><th class="num">Vendu</th><th>Type</th><th class="num">À verser HT</th><th class="num">À verser TTC</th>${admin ? `<th class="num">Prix d'achat</th>` : ""}</tr></thead><tbody>
     ${L.map(l => `<tr class="${l.cat === "divers" ? "ko" : ""}"><td>${affJour(l.jour)}</td><td class="num">${l.vente}</td>
       <td><b>${echapperHTML(l.reference)}</b>${l.taille ? " · " + echapperHTML(l.taille) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}</span></td>
       <td class="num">${l.quantite}</td><td class="num">${l.base == null ? "—" : affEur(l.base)}</td><td class="num">${l.promo == null ? "—" : affEur(l.promo)}</td><td class="num">${affEur(l.paye)}</td>
       <td>${AFF_CATS[l.cat] || l.cat}${l.cat === "hors" && l.base != null ? `<br><span style="color:var(--pil-rouge)">remise à votre charge : ${affEur(l.quantite * (Number(l.base) - Number(l.paye)) * taux / (1 + tva / 100))} HT</span>`.replace("à votre charge", admin ? "à la charge du magasin" : "à votre charge") : ""}</td>
-      <td class="num">${l.du_ht == null ? "—" : affEur(l.du_ht)}</td>${admin ? `<td class="num">${l.cout == null ? "—" : affEur(l.cout)}</td>` : ""}</tr>`).join("")}
+      <td class="num">${l.du_ht == null ? "—" : affEur(l.du_ht)}</td><td class="num">${affTtc(l.du_ht, tva)}</td>${admin ? `<td class="num">${l.cout == null ? "—" : affEur(l.cout)}</td>` : ""}</tr>`).join("")}
   </tbody></table></div>`;
 }
 function affDessinerDetail() {
@@ -14614,11 +14616,10 @@ async function affOuvrirReleve(id, message) {
     ${message ? `<div class="pil-carte forte"><div class="pil-aide" style="margin:0">${message}</div></div>` : ""}
     <div class="pil-carte"><h2>Relevé de ${echapperHTML(r.nom || r.magasin)}, semaine du ${affJour(r.semaine_du)} au ${affJour(r.semaine_au)}</h2>
       <div class="pil-aide">État : <b>${AFF_STATUTS[r.statut] || r.statut}</b>${r.numero_facture ? ` · facture ${echapperHTML(r.numero_facture)}` : ""}${r.regle_le ? ` · réglé le ${affJour(r.regle_le)}` : ""} · figé le ${affJour(r.fige_le)}</div>
-      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th></tr></thead><tbody>
-        ${(r.tranches || []).map(x => `<tr><td>${AFF_CATS[x.cat] || x.cat}</td><td class="num">${pilNb(x.pieces)}</td><td class="num">${affEur(x.ca_ttc)}</td><td class="num">${affEur(x.ca_ht)}</td><td class="num">${x.du_ht == null ? "—" : affEur(x.du_ht)}</td></tr>`).join("")}
-        <tr><td><b>Total à verser HT</b></td><td></td><td></td><td></td><td class="num"><b>${affEur(r.du_ht)}</b></td></tr>
-        <tr><td>TVA ${tva} %</td><td></td><td></td><td></td><td class="num">${affEur(r.tva)}</td></tr>
-        <tr><td><b>Total TTC</b></td><td></td><td></td><td></td><td class="num"><b>${affEur(r.du_ttc)}</b></td></tr>
+      <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">À verser TTC</th></tr></thead><tbody>
+        ${(r.tranches || []).map(x => `<tr><td>${AFF_CATS[x.cat] || x.cat}</td><td class="num">${pilNb(x.pieces)}</td><td class="num">${affEur(x.ca_ttc)}</td><td class="num">${affEur(x.ca_ht)}</td><td class="num">${x.du_ht == null ? "—" : affEur(x.du_ht)}</td><td class="num">${affTtc(x.du_ht, tva)}</td></tr>`).join("")}
+        <tr><td><b>Total à verser</b></td><td></td><td></td><td></td><td class="num"><b>${affEur(r.du_ht)}</b></td><td class="num"><b>${affEur(r.du_ttc)}</b></td></tr>
+        <tr><td>dont TVA ${tva} %</td><td></td><td></td><td></td><td></td><td class="num">${affEur(r.tva)}</td></tr>
       </tbody></table></div>
       <div class="dash-ligne" style="margin-top:12px"><button class="puce-claire forte" onclick="affExporterReleve()">Exporter en Excel</button>
         ${r.facture_pdf ? `<button class="puce-claire" onclick="affTelechargerFacture(${Number(r.id)})">Télécharger la facture (PDF)</button>` : ""}
