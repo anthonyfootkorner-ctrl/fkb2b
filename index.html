@@ -14744,9 +14744,9 @@ async function affFichierFastmag(id) {
   const sem = affDebut(f).replace(/-/g, ""), numero = `AFF${sem}-${f.client}`, refSemaine = `AFF${sem.slice(6)}${sem.slice(4, 6)}${sem.slice(0, 4)}`;
   const propre = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
   /* Format du 07/12/2026 (demande d'Anthony) : gencod / quantité / prix, une ligne par article et par prix, séparés par une tabulation.
-     Le gencod est retrouvé par la référence et la taille ; s'il manque, la référence est écrite à sa place et la ligne est signalée. */
+     Le gencod est retrouvé par la référence et la taille ; s'il manque, la colonne porte barcode|couleur|taille (séparés par des barres verticales) et la ligne est signalée. */
   const sansEan = L.filter(l => !l.ean), plusieursEan = L.filter(l => Number(l.ean_n) > 1);
-  const lignes = ["Gencod\tQuantité\tPrix"].concat(L.map(l => [propre(l.ean || l.reference), l.quantite, Number(l.pu).toFixed(2)].join("\t")));
+  const lignes = ["Gencod\tQuantité\tPrix"].concat(L.map(l => [propre(l.ean) || [l.reference, l.couleur, l.taille].map(propre).join("|"), l.quantite, Number(l.pu).toFixed(2)].join("\t")));
   const texte = lignes.join("\r\n") + "\r\n", octets = new Uint8Array(texte.length);
   for (let i = 0; i < texte.length; i++) { const c = texte.charCodeAt(i); octets[i] = c <= 0xFF ? c : 0x3F; }
   const lien = document.createElement("a");
@@ -14757,7 +14757,7 @@ async function affFichierFastmag(id) {
   const dedans = f.retours_dans_fichier === true;
   const ecart = Math.round((Number(f.total_fichier_ht) + (dedans ? 0 : Number(f.total_retours_ht)) - Number(f.total_releve_ht)) * 100) / 100;
   await affOuvrirReleve(id, `<b>Fichier généré : ${L.length} ligne${L.length > 1 ? "s" : ""}, ${affEur(f.total_fichier_ht)} HT</b>, au format gencod / quantité / prix, pour le client Fastmag ${echapperHTML(f.client)}.
-    ${sansEan.length ? `<br><b style="color:var(--pil-rouge)">${sansEan.length} ligne${sansEan.length > 1 ? "s" : ""} sans gencod connu</b> (la référence est écrite à la place, à corriger avant l'import) : ${sansEan.map(x => `${echapperHTML(x.reference)}${x.taille ? " " + echapperHTML(x.taille) : ""} × ${x.quantite}`).join(" · ")}.` : ""}
+    ${sansEan.length ? `<br><b style="color:var(--pil-rouge)">${sansEan.length} ligne${sansEan.length > 1 ? "s" : ""} sans gencod connu</b> (écrites sous la forme barcode|couleur|taille) : ${sansEan.map(x => `${echapperHTML([x.reference, x.couleur, x.taille].join("|"))}${x.couleur ? "" : " <b>(couleur inconnue)</b>"} × ${x.quantite}`).join(" · ")}.` : ""}
     ${plusieursEan.length ? `<br><b>${plusieursEan.length} ligne${plusieursEan.length > 1 ? "s" : ""} avec plusieurs gencods possibles</b> (le premier est pris, à vérifier) : ${plusieursEan.map(x => `${echapperHTML(x.reference)}${x.taille ? " " + echapperHTML(x.taille) : ""}`).join(" · ")}.` : ""}
     ${R.length ? `<br><b${dedans ? "" : ' style="color:var(--pil-rouge)"'}>${R.length} retour${R.length > 1 ? "s" : ""} pour ${affEur(f.total_retours_ht)} HT ${dedans ? "sont dans le fichier, en quantité négative" : "ne sont pas dans le fichier"}</b>${dedans ? " : vérifier que Fastmag les a bien repris." : " (une commande ne prend pas de quantité négative) : à passer en avoir dans Fastmag."}
       ${R.map(x => `${echapperHTML(x.reference)}${x.taille ? " " + echapperHTML(x.taille) : ""} × ${x.quantite} à ${affEur(x.pu)}`).join(" · ")}.` : ""}
