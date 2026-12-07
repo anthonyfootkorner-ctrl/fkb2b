@@ -13939,6 +13939,8 @@ const affIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "
 const affJour = iso => iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "—";
 const affEur = n => n == null ? "—" : Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/ /g, " ") + " €";
 const affPct = (a, b) => b ? (100 * a / b).toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " %" : "—";
+/* premier jour réellement compté dans un relevé : le lundi, ou la date de départ de l'affiliation si elle tombe dans la semaine */
+const affDebut = r => { const dep = String((AFF.magasins.find(m => m.code === r.magasin) || affMag() || {}).depuis || "").slice(0, 10), du = String(r.semaine_du).slice(0, 10); return dep && dep > du && dep <= String(r.semaine_au).slice(0, 10) ? dep : du; };
 const affMag = () => AFF.magasins.find(m => m.code === AFF.magasin) || AFF.magasins[0] || null;
 
 // Gestionnaire des affiliés : un admin, ou un compte inscrit dans affil_gestionnaires (droit calculé en SQL).
@@ -14562,9 +14564,9 @@ async function affChargerReleves(message) {
       <div id="aff-controle"></div></div>` : ""}
     <div class="pil-carte"><h2>Relevés</h2>
       <div class="pil-aide">Un relevé par semaine, du lundi au dimanche. ${R.length ? `Reste à régler : <b>${affEur(du)} TTC</b>.` : ""}</div>
-      ${R.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Semaine</th><th class="num">Pièces</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">TTC</th>
+      ${R.length ? `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Semaine</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">À verser TTC</th>
         <th class="num">« DIVERS »</th>${affC() ? `<th class="num">Marge FK</th>` : ""}<th>État</th><th>Facture</th><th>Réglé le</th><th></th></tr></thead><tbody>
-        ${R.map(r => `<tr class="${r.statut === "regle" ? "ok" : ""}"><td>du ${affJour(r.semaine_du)} au ${affJour(r.semaine_au)}</td><td class="num">${pilNb(r.pieces)}</td><td class="num">${affEur(r.ca_ht)}</td>
+        ${R.map(r => `<tr class="${r.statut === "regle" ? "ok" : ""}"><td>du ${affJour(affDebut(r))} au ${affJour(r.semaine_au)}</td><td class="num">${pilNb(r.pieces)}</td><td class="num">${affEur(r.ca_ttc)}</td><td class="num">${affEur(r.ca_ht)}</td>
           <td class="num"><b>${affEur(r.du_ht)}</b></td><td class="num">${affEur(r.du_ttc)}</td><td class="num">${Number(r.divers_n) ? `${r.divers_n} · ${affEur(r.divers_ttc)}` : "—"}</td>
           ${affC() ? `<td class="num">${r.cout_ht == null ? "—" : affEur(Number(r.du_ht) - Number(r.cout_ht))}</td>` : ""}
           <td>${AFF_STATUTS[r.statut] || r.statut}</td><td>${echapperHTML(r.numero_facture || "—")}${r.facture_le ? "<br>" + affJour(r.facture_le) : ""}${r.a_pdf ? `<br><a href="javascript:void 0" onclick="affTelechargerFacture(${Number(r.id)})" style="color:var(--pil-accent)">PDF</a>` : ""}</td><td>${affJour(r.regle_le)}</td>
@@ -14614,7 +14616,7 @@ async function affOuvrirReleve(id, message) {
   corps.innerHTML = `
     <div style="margin:4px 0 12px"><a href="javascript:void 0" onclick="AFF.releve = null; affChargerReleves()" style="color:var(--pil-accent)">← Tous les relevés</a></div>
     ${message ? `<div class="pil-carte forte"><div class="pil-aide" style="margin:0">${message}</div></div>` : ""}
-    <div class="pil-carte"><h2>Relevé de ${echapperHTML(r.nom || r.magasin)}, semaine du ${affJour(r.semaine_du)} au ${affJour(r.semaine_au)}</h2>
+    <div class="pil-carte"><h2>Relevé de ${echapperHTML(r.nom || r.magasin)}, du ${affJour(affDebut(r))} au ${affJour(r.semaine_au)}</h2>
       <div class="pil-aide">État : <b>${AFF_STATUTS[r.statut] || r.statut}</b>${r.numero_facture ? ` · facture ${echapperHTML(r.numero_facture)}` : ""}${r.regle_le ? ` · réglé le ${affJour(r.regle_le)}` : ""} · figé le ${affJour(r.fige_le)}</div>
       <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Type de vente</th><th class="num">Pièces</th><th class="num">CA TTC</th><th class="num">CA HT</th><th class="num">À verser HT</th><th class="num">À verser TTC</th></tr></thead><tbody>
         ${(r.tranches || []).map(x => `<tr><td>${AFF_CATS[x.cat] || x.cat}</td><td class="num">${pilNb(x.pieces)}</td><td class="num">${affEur(x.ca_ttc)}</td><td class="num">${affEur(x.ca_ht)}</td><td class="num">${x.du_ht == null ? "—" : affEur(x.du_ht)}</td><td class="num">${affTtc(x.du_ht, tva)}</td></tr>`).join("")}
