@@ -14873,11 +14873,13 @@ async function chargerDashboard() {
                    tops: tops || [], retard: retard || [], central: central || [], arrivages: arrivages || [] };
   // taux de remise constaté des produits affichés (prix de base de l'export des ventes)
   const refsAffichees = [...new Set([...(tops || []), ...(retard || []), ...(central || [])].map(p => p.reference))];
-  const [remises, transit] = refsAffichees.length ? await Promise.all([
+  const [remises, transit, detenteurs] = refsAffichees.length ? await Promise.all([
     appel("dash_remises", { p_references: refsAffichees }),
     api("/rest/v1/rpc/dash_transit", { corps: { p_magasins, p_references: refsAffichees } }).catch(() => []),
-  ]) : [[], []];
+    api("/rest/v1/rpc/dash_nb_detenteurs", { corps: { p_references: refsAffichees } }).catch(() => null),
+  ]) : [[], [], []];
   if (jeton !== DASH.chargement) return;
+  DASH.detenteurs = detenteurs ? new Map(detenteurs.map(r => [r.reference, Number(r.nb) || 0])) : null;
   DASH.remises = new Map((remises || []).map(r => [r.reference, r]));
   DASH.transit = new Map((transit || []).map(r => [r.reference, r]));
   if (!DASH.annotations) {
@@ -15469,7 +15471,7 @@ function carteDash(p, options = {}) {
         ${p.ventes != null ? `<span><i>Ventes</i><br>${dashNb(p.ventes)}</span>` : ""}
         ${couverture ? `<span title="${echapperHTML(couverture.titre)}"><i>Couverture</i><br><span class="dash-badge ${couverture.classe}">${couverture.texte}</span></span>` : ""}
         ${p.indice != null ? `<span><i>Indice</i><br><span class="dash-badge rouge">${dashRos(p.indice)}</span></span>` : ""}
-        ${p.nb_mag_vendeurs != null ? `<span title="magasins qui ont vendu la référence sur la période — web et central exclus"><i>Magasins vendeurs</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(p.nb_mag_vendeurs)}</button></span>` : ""}
+        ${DASH.detenteurs && p.nb_mag_vendeurs != null ? `<span title="magasins qui ont la référence en stock (succursales + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse)"><i>Magasins en stock</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(DASH.detenteurs.get(p.reference) || 0)}</button></span>` : p.nb_mag_vendeurs != null ? `<span title="magasins qui ont vendu la référence sur la période — web et central exclus"><i>Magasins vendeurs</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(p.nb_mag_vendeurs)}</button></span>` : ""}
         ${p.tendance != null ? `<span><i>Tendance</i><br>${Number(p.tendance) >= 0 ? "↑ +" : "↓ "}${dashNb(p.tendance)} %</span>` : ""}
       </div>
     </div>
