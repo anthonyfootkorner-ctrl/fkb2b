@@ -14741,7 +14741,7 @@ async function affFichierFastmag(id) {
   if (!L.length) { await affOuvrirReleve(id, "Aucune ligne à facturer dans ce relevé."); return; }
   if (!f.client) { await affOuvrirReleve(id, "Le magasin n'a pas de numéro de client Fastmag : fichier non généré."); return; }
   const auj = new Date(), p2 = n => String(n).padStart(2, "0"), date = `${p2(auj.getDate())}/${p2(auj.getMonth() + 1)}/${auj.getFullYear()}`;
-  const sem = String(f.semaine_du).replace(/-/g, ""), numero = `AFF${sem}-${f.client}`, refSemaine = `AFF${sem.slice(6)}${sem.slice(4, 6)}${sem.slice(0, 4)}`;
+  const sem = affDebut(f).replace(/-/g, ""), numero = `AFF${sem}-${f.client}`, refSemaine = `AFF${sem.slice(6)}${sem.slice(4, 6)}${sem.slice(0, 4)}`;
   const propre = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
   const entete = ["Numéro de commande", "Date", "CLIENT", "Commande", "escompte", "filler", "port", "frais postaux", "adlivraison", "devise", "date de liv sou", "date de liv prev",
     "Référence PRECO FW15", "filler", "BarCode", "COULEUR", "Taille", "DESIGNATION", "QUANTITE", "PU", "remise", "total HT", "TOTAL TAXES", "taux devises", "filler", "filler"];
@@ -14764,7 +14764,7 @@ async function affFichierFastmag(id) {
 function affExporterReleve() {
   const r = AFF.releveDonnees;
   if (!r) return;
-  telechargerXlsx(`RELEVE_${r.magasin}_${String(r.semaine_du).replace(/-/g, "")}.xlsx`, affFeuillesReleve(r));
+  telechargerXlsx(`RELEVE_${r.magasin}_${affDebut(r).replace(/-/g, "")}.xlsx`, affFeuillesReleve(r));
 }
 
 let DASH_RESTREINT = false;   // compte d'un magasin affilié : Pilotage secteur seulement
