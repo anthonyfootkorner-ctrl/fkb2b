@@ -14743,10 +14743,10 @@ async function affFichierFastmag(id) {
   const auj = new Date(), p2 = n => String(n).padStart(2, "0"), date = `${p2(auj.getDate())}/${p2(auj.getMonth() + 1)}/${auj.getFullYear()}`;
   const sem = affDebut(f).replace(/-/g, ""), numero = `AFF${sem}-${f.client}`, refSemaine = `AFF${sem.slice(6)}${sem.slice(4, 6)}${sem.slice(0, 4)}`;
   const propre = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
-  const entete = ["Numéro de commande", "Date", "CLIENT", "Commande", "escompte", "filler", "port", "frais postaux", "adlivraison", "devise", "date de liv sou", "date de liv prev",
-    "Référence PRECO FW15", "filler", "BarCode", "COULEUR", "Taille", "DESIGNATION", "QUANTITE", "PU", "remise", "total HT", "TOTAL TAXES", "taux devises", "filler", "filler"];
-  const lignes = [entete.join("\t")].concat(L.map(l => [numero, date, f.client, "COMMANDE", "0", "", "0", "0", "LIVRAISON", "EUR", date, date, refSemaine, "",
-    propre(l.reference), propre(l.couleur), propre(l.taille), propre(l.designation), l.quantite, Number(l.pu).toFixed(2), "0", "0", "0", "1", "", ""].join("\t")));
+  /* Format du 07/12/2026 (demande d'Anthony) : gencod / quantité / prix, une ligne par article et par prix, séparés par une tabulation.
+     Le gencod est retrouvé par la référence et la taille ; s'il manque, la référence est écrite à sa place et la ligne est signalée. */
+  const sansEan = L.filter(l => !l.ean), plusieursEan = L.filter(l => Number(l.ean_n) > 1);
+  const lignes = ["Gencod\tQuantité\tPrix"].concat(L.map(l => [propre(l.ean || l.reference), l.quantite, Number(l.pu).toFixed(2)].join("\t")));
   const texte = lignes.join("\r\n") + "\r\n", octets = new Uint8Array(texte.length);
   for (let i = 0; i < texte.length; i++) { const c = texte.charCodeAt(i); octets[i] = c <= 0xFF ? c : 0x3F; }
   const lien = document.createElement("a");
@@ -14756,7 +14756,9 @@ async function affFichierFastmag(id) {
   setTimeout(() => URL.revokeObjectURL(lien.href), 2000);
   const dedans = f.retours_dans_fichier === true;
   const ecart = Math.round((Number(f.total_fichier_ht) + (dedans ? 0 : Number(f.total_retours_ht)) - Number(f.total_releve_ht)) * 100) / 100;
-  await affOuvrirReleve(id, `<b>Fichier généré : ${L.length} ligne${L.length > 1 ? "s" : ""}, ${affEur(f.total_fichier_ht)} HT</b>, commande ${echapperHTML(numero)} pour le client Fastmag ${echapperHTML(f.client)}.
+  await affOuvrirReleve(id, `<b>Fichier généré : ${L.length} ligne${L.length > 1 ? "s" : ""}, ${affEur(f.total_fichier_ht)} HT</b>, au format gencod / quantité / prix, pour le client Fastmag ${echapperHTML(f.client)}.
+    ${sansEan.length ? `<br><b style="color:var(--pil-rouge)">${sansEan.length} ligne${sansEan.length > 1 ? "s" : ""} sans gencod connu</b> (la référence est écrite à la place, à corriger avant l'import) : ${sansEan.map(x => `${echapperHTML(x.reference)}${x.taille ? " " + echapperHTML(x.taille) : ""} × ${x.quantite}`).join(" · ")}.` : ""}
+    ${plusieursEan.length ? `<br><b>${plusieursEan.length} ligne${plusieursEan.length > 1 ? "s" : ""} avec plusieurs gencods possibles</b> (le premier est pris, à vérifier) : ${plusieursEan.map(x => `${echapperHTML(x.reference)}${x.taille ? " " + echapperHTML(x.taille) : ""}`).join(" · ")}.` : ""}
     ${R.length ? `<br><b${dedans ? "" : ' style="color:var(--pil-rouge)"'}>${R.length} retour${R.length > 1 ? "s" : ""} pour ${affEur(f.total_retours_ht)} HT ${dedans ? "sont dans le fichier, en quantité négative" : "ne sont pas dans le fichier"}</b>${dedans ? " : vérifier que Fastmag les a bien repris." : " (une commande ne prend pas de quantité négative) : à passer en avoir dans Fastmag."}
       ${R.map(x => `${echapperHTML(x.reference)}${x.taille ? " " + echapperHTML(x.taille) : ""} × ${x.quantite} à ${affEur(x.pu)}`).join(" · ")}.` : ""}
     <br>Fichier ${affEur(f.total_fichier_ht)}${R.length && !dedans ? ` ${affEur(f.total_retours_ht)} de retours` : ""} = relevé ${affEur(f.total_releve_ht)} HT${ecart ? ` — <b style="color:var(--pil-rouge)">écart de ${affEur(ecart)} : ne pas importer, me prévenir</b>` : " : les totaux concordent"}.`);
