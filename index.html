@@ -15100,7 +15100,7 @@ async function vendeursDash(ref) {
   const total = lignes.reduce((t, l) => t + Number(l.ventes || 0), 0);
   const totalStock = lignes.reduce((t, l) => t + Number(l.stock || 0), 0);
   boite.innerHTML = entete + `
-    <div class="compte-produits" style="margin-top:10px">${dashNb(nb)} magasin${nb > 1 ? "s" : ""} vendeur${nb > 1 ? "s" : ""} ${periode}${sansVente ? `, et ${dashNb(sansVente)} magasin${sansVente > 1 ? "s" : ""} avec du stock sans vente` : ""} (web et central exclus).</div>
+    <div class="compte-produits" style="margin-top:10px">${dashNb(nb)} magasin${nb > 1 ? "s" : ""} vendeur${nb > 1 ? "s" : ""} ${periode}${sansVente ? `, et ${dashNb(sansVente)} magasin${sansVente > 1 ? "s" : ""} avec du stock sans vente` : ""} (succursales + Agen, Strasbourg, Chambéry).</div>
     <table>
       <thead><tr><th>Magasin</th><th>Ventes</th><th>ROS/sem</th><th>Stock</th></tr></thead>
       <tbody>${lignes.map(l => l.magasin
