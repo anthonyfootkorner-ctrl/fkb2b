@@ -15092,19 +15092,21 @@ async function vendeursDash(ref) {
   const boite = fond.querySelector(".boite");
   const periode = `du ${new Date(du).toLocaleDateString("fr-FR")} au ${new Date(au).toLocaleDateString("fr-FR")}`;
   if (!lignes?.length) {
-    boite.innerHTML = entete + `<div class="dash-vide">Aucun magasin n'a vendu cette référence ${periode}.</div>`;
+    boite.innerHTML = entete + `<div class="dash-vide">Aucun magasin n'a vendu ni n'a en stock cette référence ${periode}.</div>`;
     return;
   }
-  const nb = lignes.reduce((t, l) => t + Number(l.nb_magasins || 1), 0);
+  const nb = lignes.reduce((t, l) => t + (l.magasin ? (Number(l.ventes) > 0 ? 1 : 0) : Number(l.nb_magasins || 0)), 0);
+  const sansVente = lignes.filter(l => l.magasin && !Number(l.ventes)).length;
   const total = lignes.reduce((t, l) => t + Number(l.ventes || 0), 0);
+  const totalStock = lignes.reduce((t, l) => t + Number(l.stock || 0), 0);
   boite.innerHTML = entete + `
-    <div class="compte-produits" style="margin-top:10px">${dashNb(nb)} magasin${nb > 1 ? "s" : ""} vendeur${nb > 1 ? "s" : ""} ${periode} (web et central exclus).</div>
+    <div class="compte-produits" style="margin-top:10px">${dashNb(nb)} magasin${nb > 1 ? "s" : ""} vendeur${nb > 1 ? "s" : ""} ${periode}${sansVente ? `, et ${dashNb(sansVente)} magasin${sansVente > 1 ? "s" : ""} avec du stock sans vente` : ""} (web et central exclus).</div>
     <table>
       <thead><tr><th>Magasin</th><th>Ventes</th><th>ROS/sem</th><th>Stock</th></tr></thead>
       <tbody>${lignes.map(l => l.magasin
-        ? `<tr class="${l.a_moi ? "moi" : ""}"><td>${echapperHTML(l.nom || l.magasin)}</td><td>${dashNb(l.ventes)}</td><td>${dashRos(l.ros)}</td><td class="${Number(l.stock) ? "" : "zero"}">${dashNb(l.stock)}</td></tr>`
-        : `<tr class="autres"><td>${echapperHTML(l.nom)} · ${dashNb(l.nb_magasins)}</td><td>${dashNb(l.ventes)}</td><td>${dashRos(l.ros)}</td><td>—</td></tr>`).join("")}</tbody>
-      <tfoot><tr><td>Total</td><td>${dashNb(total)}</td><td></td><td></td></tr></tfoot>
+        ? `<tr class="${l.a_moi ? "moi" : ""}"><td>${echapperHTML(l.nom || l.magasin)}</td><td class="${Number(l.ventes) ? "" : "zero"}">${dashNb(l.ventes)}</td><td>${dashRos(l.ros)}</td><td class="${Number(l.stock) ? "" : "zero"}">${dashNb(l.stock)}</td></tr>`
+        : `<tr class="autres"><td>${echapperHTML(l.nom)} · ${dashNb(l.nb_magasins)}</td><td>${dashNb(l.ventes)}</td><td>${dashRos(l.ros)}</td><td>${dashNb(l.stock)}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>Total</td><td>${dashNb(total)}</td><td></td><td>${dashNb(totalStock)}</td></tr></tfoot>
     </table>
     ${lignes.some(l => l.a_moi) ? `<div class="compte-produits" style="margin-top:8px">Vos magasins sont surlignés en vert. Le ROS est en pièces par semaine.</div>` : ""}`;
 }
