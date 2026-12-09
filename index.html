@@ -1405,6 +1405,7 @@
                           color: var(--encre2); font-weight: 500; }
   .dash-modale tfoot td { font-weight: 600; border-bottom: 0; }
   .dash-modale td.zero { color: var(--gris); }
+  .dash-modale td.rupture, .dash-modale b.rupture, .dash-carte-rupture { color: #c0392b; font-weight: 700; }
   .dash-modale tr.moi td { background: #f4f8ef; }
   .dash-modale tr.autres td { color: var(--encre2); font-style: italic; }
   .dash-modale h5 { margin: 18px 0 0; font-size: 10.5px; letter-spacing: .14em;
@@ -14900,7 +14901,7 @@ async function chargerDashboard() {
     api("/rest/v1/rpc/dash_nb_detenteurs", { corps: { p_references: refsAffichees } }).catch(() => null),
   ]) : [[], [], []];
   if (jeton !== DASH.chargement) return;
-  DASH.detenteurs = detenteurs ? new Map(detenteurs.map(r => [r.reference, Number(r.nb) || 0])) : null;
+  DASH.detenteurs = detenteurs ? new Map(detenteurs.map(r => [r.reference, { nb: Number(r.nb) || 0, sans: Number(r.nb_sans) || 0 }])) : null;
   DASH.remises = new Map((remises || []).map(r => [r.reference, r]));
   DASH.transit = new Map((transit || []).map(r => [r.reference, r]));
   if (!DASH.annotations) {
@@ -15119,15 +15120,16 @@ async function vendeursDash(ref) {
     return;
   }
   const nb = lignes.reduce((t, l) => t + (l.magasin ? (Number(l.ventes) > 0 ? 1 : 0) : Number(l.nb_magasins || 0)), 0);
-  const sansVente = lignes.filter(l => l.magasin && !Number(l.ventes)).length;
+  const sansVente = lignes.filter(l => l.magasin && !Number(l.ventes) && Number(l.stock) > 0).length;
+  const sansStock = lignes.filter(l => l.magasin && !(Number(l.stock) > 0)).length;
   const total = lignes.reduce((t, l) => t + Number(l.ventes || 0), 0);
   const totalStock = lignes.reduce((t, l) => t + Number(l.stock || 0), 0);
   boite.innerHTML = entete + `
-    <div class="compte-produits" style="margin-top:10px">${dashNb(nb)} magasin${nb > 1 ? "s" : ""} vendeur${nb > 1 ? "s" : ""} ${periode}${sansVente ? `, et ${dashNb(sansVente)} magasin${sansVente > 1 ? "s" : ""} avec du stock sans vente` : ""} (succursales hors Nantes, Cologne, Oberhausen + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse).</div>
+    <div class="compte-produits" style="margin-top:10px">${dashNb(nb)} magasin${nb > 1 ? "s" : ""} vendeur${nb > 1 ? "s" : ""} ${periode}${sansVente ? `, et ${dashNb(sansVente)} magasin${sansVente > 1 ? "s" : ""} avec du stock sans vente` : ""}${sansStock ? `, <b class="rupture">${dashNb(sansStock)} sans stock</b>` : ""} (succursales hors Nantes, Cologne, Oberhausen + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse).</div>
     <table>
       <thead><tr><th>Magasin</th><th>Ventes</th><th>ROS/sem</th><th>Stock</th></tr></thead>
       <tbody>${lignes.map(l => l.magasin
-        ? `<tr class="${l.a_moi ? "moi" : ""}"><td>${echapperHTML(l.nom || l.magasin)}</td><td class="${Number(l.ventes) ? "" : "zero"}">${dashNb(l.ventes)}</td><td>${dashRos(l.ros)}</td><td class="${Number(l.stock) ? "" : "zero"}">${dashNb(l.stock)}</td></tr>`
+        ? `<tr class="${l.a_moi ? "moi" : ""}"><td>${echapperHTML(l.nom || l.magasin)}</td><td class="${Number(l.ventes) ? "" : "zero"}">${dashNb(l.ventes)}</td><td>${dashRos(l.ros)}</td><td class="${Number(l.stock) > 0 ? "" : "rupture"}">${Number(l.stock) > 0 ? dashNb(l.stock) : "0 · rupture"}</td></tr>`
         : `<tr class="autres"><td>${echapperHTML(l.nom)} · ${dashNb(l.nb_magasins)}</td><td>${dashNb(l.ventes)}</td><td>${dashRos(l.ros)}</td><td>${dashNb(l.stock)}</td></tr>`).join("")}</tbody>
       <tfoot><tr><td>Total</td><td>${dashNb(total)}</td><td></td><td>${dashNb(totalStock)}</td></tr></tfoot>
     </table>
@@ -15492,7 +15494,7 @@ function carteDash(p, options = {}) {
         ${p.ventes != null ? `<span><i>Ventes</i><br>${dashNb(p.ventes)}</span>` : ""}
         ${couverture ? `<span title="${echapperHTML(couverture.titre)}"><i>Couverture</i><br><span class="dash-badge ${couverture.classe}">${couverture.texte}</span></span>` : ""}
         ${p.indice != null ? `<span><i>Indice</i><br><span class="dash-badge rouge">${dashRos(p.indice)}</span></span>` : ""}
-        ${DASH.detenteurs && p.nb_mag_vendeurs != null ? `<span title="magasins qui ont la référence en stock (succursales hors Nantes, Cologne, Oberhausen + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse)"><i>Magasins en stock</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(DASH.detenteurs.get(p.reference) || 0)}</button></span>` : p.nb_mag_vendeurs != null ? `<span title="magasins qui ont vendu la référence sur la période — web et central exclus"><i>Magasins vendeurs</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(p.nb_mag_vendeurs)}</button></span>` : ""}
+        ${DASH.detenteurs && p.nb_mag_vendeurs != null ? `<span title="magasins qui ont la référence en stock (succursales hors Nantes, Cologne, Oberhausen + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse)"><i>Magasins en stock</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(DASH.detenteurs.get(p.reference)?.nb || 0)}</button></span><span title="magasins du même périmètre qui n'ont pas la référence en stock"><i>Magasins sans stock</i><br><button class="dash-lien ${DASH.detenteurs.get(p.reference)?.sans ? "dash-carte-rupture" : ""}" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(DASH.detenteurs.get(p.reference)?.sans || 0)}</button></span>` : p.nb_mag_vendeurs != null ? `<span title="magasins qui ont vendu la référence sur la période — web et central exclus"><i>Magasins vendeurs</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(p.nb_mag_vendeurs)}</button></span>` : ""}
         ${p.tendance != null ? `<span><i>Tendance</i><br>${Number(p.tendance) >= 0 ? "↑ +" : "↓ "}${dashNb(p.tendance)} %</span>` : ""}
       </div>
     </div>
