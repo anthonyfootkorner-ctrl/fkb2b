@@ -1238,7 +1238,7 @@
   .rea-grille td { text-align: right; padding: 2px 3px; border-bottom: 1px solid #f1f1ef; }
   .rea-grille th:first-child, .rea-grille td:first-child { text-align: left; }
   .rea-grille tr.envoi td { background: #f4f8ef; } .rea-grille tr.envoi td:nth-child(3) { color: #2e7d32; font-weight: 700; }
-  .rea-grille tr.vide td:nth-child(2) { color: #b42318; font-weight: 700; }
+  .rea-grille tr.rupt td:nth-child(2) { color: #b42318; font-weight: 700; }
   .rea-grille tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--hairline); }
   .rea-indic { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 4px 8px; font-size: 11px; }
   .rea-indic i { display: block; font-style: normal; color: var(--encre2); font-size: 10px; } .rea-indic b { font-size: 11.5px; color: #111; }
@@ -15709,7 +15709,7 @@ function carteReaDash(groupe) {
   const couvJ = st => tot.ventes > 0 ? Math.round(st / (tot.ventes / jours)) : null;
   const tableau = `<table class="rea-grille">
       <thead><tr><th>Taille</th><th>Avant</th><th>Réa</th><th>Après</th><th title="ventes sur ${reaPeriode(jours)}">Vtes</th></tr></thead>
-      <tbody>${lignesG.map(([t, c]) => `<tr class="${c.rea ? "envoi" : ""}${c.avant <= 0 && c.rea ? " vide" : ""}">
+      <tbody>${lignesG.map(([t, c]) => `<tr class="${c.rea ? "envoi" : ""}${c.avant <= 0 && c.rea ? " rupt" : ""}">
         <td>${echapperHTML(t)}</td><td>${dashNb(c.avant)}</td><td>${c.rea ? "+" + dashNb(c.rea) : ""}</td>
         <td><b>${dashNb(c.avant + c.rea)}</b></td><td>${c.ventes ? dashNb(c.ventes) : ""}</td></tr>`).join("")}</tbody>
       <tfoot><tr><td>Total</td><td>${dashNb(tot.avant)}</td><td>+${dashNb(tot.rea)}</td><td><b>${dashNb(tot.avant + tot.rea)}</b></td><td>${dashNb(tot.ventes)}</td></tr></tfoot>
