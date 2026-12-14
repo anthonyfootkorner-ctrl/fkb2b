@@ -102,6 +102,16 @@ const MODELES_IMPORT = {
     remplacement_complet: true,
     remplacement_libelle: "remplace le stock WEB connu et plafonne le stock WEB vendable du catalogue à ce niveau — le central n'est pas touché",
   },
+  reassort_hebdo: {
+    /* Réassort de la semaine (classeur reassort_AAAAMMJJ.xlsx du moteur, onglet « Tous transferts »,
+       ou le même onglet exporté en CSV) : une ligne par magasin, référence et taille, avec la priorité
+       et le commentaire (le « pourquoi »). Alimente l'onglet Réassort du dashboard (14/12/2026). */
+    libelle: "Réassort de la semaine — classeur du moteur (onglet « Tous transferts »)",
+    sep: ["\t", ";"], encodage: "utf-8",
+    signature: ["Boutique", "Barcode", "Taille", "Qté proposée", "Priorité", "Commentaire"],
+    remplacement_complet: true,
+    remplacement_libelle: "remplace le réassort déjà chargé pour la même semaine (date lue dans le nom du fichier)",
+  },
   receptions_wms: {
     /* Réceptions fournisseur attendues au central (export WMS « FTK_ReceptionsDetail ») :
        une ligne par commande d'achat et par taille. Alimente l'onglet « Arrivages ». */
@@ -303,14 +313,16 @@ async function analyserFichierFastmag(fichier) {
 
     if (estXlsx(entrees)) {
       let texte;
-      try { texte = xlsxVersTexte(entrees); }
+      // le classeur du réassort ouvre sur sa « Synthèse » : on lit l'onglet des transferts
+      const feuilleRea = xlsxFeuilles(entrees).some(f => f.nom === "Tous transferts") ? "Tous transferts" : null;
+      try { texte = xlsxVersTexte(entrees, feuilleRea); }
       catch (e) { return { erreur: "classeur Excel illisible : " + e.message, empreinte }; }
       if (!texte.trim()) return { erreur: "la première feuille de ce classeur est vide", empreinte };
       const octets = new TextEncoder().encode(texte).buffer;
       d = detecterModeleImport(octets) || detecterStockB2B(octets);
       if (!d) return { erreur: "format non reconnu : l'en-tête de la feuille ne correspond "
         + "à aucun modèle connu", empreinte };
-      nomAffiche = fichier.name + " → feuille 1";
+      nomAffiche = fichier.name + (feuilleRea ? " → Tous transferts" : " → feuille 1");
     } else {
       for (const e of entrees) {
         if (!/\.(csv|txt|tsv)$/i.test(e.nom) || /summary/i.test(e.nom)) continue;
@@ -451,6 +463,8 @@ function mapperVersTables(analyse) {
       }
       return [{ table: "stock_fastmag (WEB)", rows: [...parEan.entries()].filter(([, q]) => q > 0).map(([ean, q]) => ({ ean, quantite: Math.round(q) })) }];
     }
+    case "reassort_hebdo":
+      return [{ table: "reassorts_hebdo", rows: lignesReassortHebdo(L) }];
     case "objectifs": {
       const parCle = new Map();
       for (const l of L) {
@@ -825,6 +839,7 @@ async function executerImport(analyse, surProgres) {
   if (analyse.modele === "objectifs") return executerObjectifs(analyse, surProgres);
   if (analyse.modele === "stock_web_egonet") return executerStockWebEgonet(analyse, surProgres);
   if (analyse.modele === "comptes") return executerComptes(analyse, surProgres);
+  if (analyse.modele === "reassort_hebdo") return executerReassortHebdo(analyse, surProgres);
 
   const plans = mapperVersTables(analyse);
   if (analyse.modele === "ventes" || analyse.modele === "ventes_web_fastmag") {
@@ -868,6 +883,42 @@ async function executerImport(analyse, surProgres) {
 /* Stock web (EGONet) : les lignes sont des codes-barres × emplacements, on additionne
    la quantité disponible par code-barres. La RPC retrouve la référence et la taille par
    le gencod de la fiche Fastmag et remplace le stock WEB. */
+/* Réassort de la semaine → reassorts_hebdo (onglet Réassort du dashboard). */
+function lignesReassortHebdo(L) {
+  const nb = v => { const x = parseFloat(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(x) ? x : null; };
+  return L.map(l => ({
+    magasin: (l["Boutique"] || "").trim().toUpperCase(), reference: (l["Barcode"] || "").trim(), taille: (l["Taille"] || "").trim(),
+    quantite: Math.round(nb(l["Qté proposée"]) || 0), priorite: l["Priorité"] || null, commentaire: l["Commentaire"] || null,
+    stock_boutique: nb(l["Stock boutique"]), stock_central: nb(l["Stock CENTRAL"]), ventes_35j: nb(l["Ventes 35j"]),
+    couverture_j: nb(l["Couverture (j)"]), ventes_reseau_35j: nb(l["Ventes réseau 35j"]),
+    tailles_boutique: l["Tailles en stock boutique"] || null, designation: l["Désignation"] || null, marque: l["Marque"] || null,
+    sous_famille: l["Sous-famille"] || null, saison: l["Saison"] || null,
+  })).filter(r => r.magasin && r.reference && r.quantite > 0);
+}
+// semaine du réassort : date du nom de fichier (reassort_20261214 ou 14122026), sinon le lundi courant
+function semaineReassort(nomFichier) {
+  const m = String(nomFichier || "").match(/(20\d{2})(\d{2})(\d{2})|(\d{2})(\d{2})(20\d{2})/);
+  if (m) return m[1] ? `${m[1]}-${m[2]}-${m[3]}` : `${m[6]}-${m[5]}-${m[4]}`;
+  const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+async function executerReassortHebdo(analyse, surProgres) {
+  const rows = lignesReassortHebdo(analyse.lignes);
+  if (!rows.length) throw new Error("aucune quantité proposée dans ce fichier");
+  const semaine = semaineReassort(analyse.fichier);
+  let bilan = null;
+  for (let i = 0; i < rows.length; i += 1000) {
+    bilan = await api("/rest/v1/rpc/rea_hebdo_charger", { corps: { p_semaine: semaine, p_rows: rows.slice(i, i + 1000),
+      p_premier: i === 0, p_source: analyse.fichier } });
+    surProgres(`réassort du ${semaine.split("-").reverse().join("/")} : ${Math.min(i + 1000, rows.length)}/${rows.length} lignes…`);
+  }
+  await apiFonction("journal", { entree: {
+    fichier: `${analyse.fichier} (semaine du ${semaine.split("-").reverse().join("/")})`, modele: "reassort_hebdo", empreinte: analyse.empreinte,
+    lignes_lues: analyse.lues, crees: Number(bilan?.total_semaine) || rows.length, maj: 0, inchanges: 0,
+    quarantaine: 0, statut: "OK" } });
+  return Number(bilan?.total_semaine) || rows.length;
+}
+
 async function executerStockWebEgonet(analyse, surProgres) {
   const nombre = v => parseFloat(String(v ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
   const parEan = new Map();

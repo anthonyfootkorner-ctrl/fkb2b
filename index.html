@@ -1222,6 +1222,22 @@
   .apercu-barre.on b { color: #c4520f; }
   .dash-ligne { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .dash-chip { cursor: pointer; }
+  .rea-onglets { margin-top: 12px; }
+  .rea-onglets .dash-chip { font-size: 13px; padding: 7px 16px; }
+  .rea-bloc { margin-top: 22px; }
+  .rea-bloc h4 { margin: 0; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  .rea-bloc h4 small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--gris); margin-left: 8px; }
+  .rea-select { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--hairline); background: #fff; color: #111; font: inherit; font-size: 12px; }
+  .dash-carte .rea-qte { position: absolute; left: 8px; bottom: 8px; background: #111; color: #fff; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 999px; }
+  .rea-badge { align-self: flex-start; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+  .rea-rupture { background: #fde2df; color: #b42318; } .rea-j7 { background: #ffe8cc; color: #b54708; }
+  .rea-j14 { background: #fff5c2; color: #7a6000; } .rea-top { background: #dfeafe; color: #1a56b0; } .rea-plus { background: #efefec; color: #555; }
+  .rea-tailles { display: flex; flex-wrap: wrap; gap: 4px; }
+  .rea-taille { font-size: 11px; border: 1px solid var(--hairline); border-radius: 6px; padding: 2px 6px; color: #333; cursor: default; }
+  .rea-taille b { color: #111; } .rea-taille.vide { border-color: #f1b5ae; background: #fff4f2; }
+  .rea-pourquoi { font-size: 11.5px; color: #444; line-height: 1.35; }
+  .rea-mags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
+  .rea-mag { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; }
   .dash-chip.on { background: #111; color: #fff; border-color: #111; }
   .dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 22px 0; }
   .dash-kpi { background: #fff; border: 1px solid var(--hairline); border-radius: 14px; padding: 14px 16px; }
@@ -2339,10 +2355,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1796305561"></script>
-<script src="imports.js?v=1796305561"></script>
-<script src="merch-shopify.js?v=1796305561"></script>
-<script src="moteur-merch.js?v=1796305561"></script>
+<script src="config.js?v=1797239938"></script>
+<script src="imports.js?v=1797239938"></script>
+<script src="merch-shopify.js?v=1797239938"></script>
+<script src="moteur-merch.js?v=1797239938"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -4616,6 +4632,7 @@ const SOURCES_IMPORT = [
   ["receptions_wms", "Réceptions attendues au central (WMS)", "chaque jour", 3],
   ["stock_preparation", "Stock en préparation (BL de réservation)", "chaque jour", 3],
   ["stock_shopify", "Export Shopify (photos, prix web, promo)", "chaque semaine", 10],
+  ["reassort_hebdo", "Réassort de la semaine (classeur du moteur)", "chaque lundi", 8],
   ["stock_b2b", "Stock B2B vendable", "à chaque dépôt Footkorner", 35],
   ["tarifs", "Tarifs", "à chaque changement", 60],
   ["fiches_produits", "Fiches produits", "à chaque changement", 60],
@@ -4699,7 +4716,7 @@ function telechargerPrixZero() {
 // stock Duhamel et met à jour les fiches photos : le rejouer ne double rien, et c'est le
 // seul moyen de rattraper une colonne ajoutée depuis (ex. le statut Shopify, 15/10/2026).
 const MODELES_REJOUABLES = ["stock_b2b", "ventes", "ventes_web_fastmag", "objectifs", "stock_magasins",
-  "stock_transit", "stock_preparation", "stock_web_egonet", "stock_fastmag", "stock_shopify", "receptions_wms"];
+  "stock_transit", "stock_preparation", "stock_web_egonet", "stock_fastmag", "stock_shopify", "receptions_wms", "reassort_hebdo"];
 
 async function traiterFichier(fichier) {
   const zone = document.getElementById("rapport-import");
@@ -14842,6 +14859,10 @@ async function rendreDashboard() {
         et ce qui marche ailleurs sans être chez vous. Ventes du ${new Date(du).toLocaleDateString("fr-FR")}
         au ${new Date(au).toLocaleDateString("fr-FR")}.</div>
       ${barreApercu()}
+      <div class="dash-ligne rea-onglets">
+        <button class="puce-claire dash-chip${DASH.onglet === "reassort" ? "" : " on"}" onclick="choisirOngletDash('ventes')">Ventes & stock</button>
+        <button class="puce-claire dash-chip${DASH.onglet === "reassort" ? " on" : ""}" onclick="choisirOngletDash('reassort')">Réassort</button>
+      </div>
       <div class="dash-filtres" id="dash-filtres"></div>
     </div>
     <div class="dash-kpis" id="dash-kpis"></div>
@@ -14867,7 +14888,7 @@ function rendreFiltresDash(idZone) {
       ${DASH.magasins.map(m => `<button class="puce-claire dash-chip${DASH.choisis.includes(m.code) ? " on" : ""}"
           onclick="basculerMagasinDash('${echapperHTML(m.code)}')" title="${echapperHTML(m.groupe || "")}">${echapperHTML(m.nom || m.code)}</button>`).join("")}
     </div>` : `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin : <b>${echapperHTML(DASH.magasins[0]?.nom || "")}</b></span></div>`}
-    <div class="dash-ligne">
+    <div class="dash-ligne"${DASH.onglet === "reassort" && !surReporting() ? ' style="display:none"' : ""}>
       <span class="compte-produits" style="margin:0">Période :</span>
       ${DASH_PERIODES.map(([cle, lib]) => `<button class="puce-claire dash-chip${DASH.periode === cle ? " on" : ""}"
           onclick="choisirPeriodeDash('${cle}')">${lib}</button>`).join("")}
@@ -14892,6 +14913,7 @@ function choisirCategorieDash(c) { DASH.categorie = c; rendreTopsDash(); }
 async function chargerDashboard() {
   const corps = document.getElementById("dash-corps");
   if (!corps) return;
+  if (DASH.onglet === "reassort") return chargerReaDash();
   const { du, au } = dashDates(DASH.periode);
   const p_magasins = DASH.choisis.length ? DASH.choisis : null;
   const jeton = ++DASH.chargement;      // une réponse en retard ne doit pas écraser la dernière
@@ -15514,6 +15536,173 @@ function carteDash(p, options = {}) {
         ${DASH.detenteurs && p.nb_mag_vendeurs != null ? `<span title="magasins qui ont la référence en stock (succursales hors Nantes, Cologne, Oberhausen + Agen, Strasbourg, Chambéry, Bordeaux, Toulouse)"><i>Magasins en stock</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(DASH.detenteurs.get(p.reference)?.nb || 0)}</button></span><span title="magasins du même périmètre qui n'ont pas la référence en stock"><i>Magasins sans stock</i><br><button class="dash-lien ${DASH.detenteurs.get(p.reference)?.sans ? "dash-carte-rupture" : ""}" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(DASH.detenteurs.get(p.reference)?.sans || 0)}</button></span>` : p.nb_mag_vendeurs != null ? `<span title="magasins qui ont vendu la référence sur la période — web et central exclus"><i>Magasins vendeurs</i><br><button class="dash-lien" title="Voir lesquels" onclick="vendeursDash('${echapperHTML(p.reference)}')">${dashNb(p.nb_mag_vendeurs)}</button></span>` : ""}
         ${p.tendance != null ? `<span><i>Tendance</i><br>${Number(p.tendance) >= 0 ? "↑ +" : "↓ "}${dashNb(p.tendance)} %</span>` : ""}
       </div>
+    </div>
+  </div>`;
+}
+
+/* ---- Onglet « Réassort » : le réassort hebdomadaire (moteur du lundi), avec photos,
+   quantités par taille et le pourquoi de chaque envoi (table reassorts_hebdo, 14/12/2026). ---- */
+function choisirOngletDash(o) {
+  DASH.onglet = o;
+  try { localStorage.setItem("fkb2b-dash-onglet", o); } catch (e) { /* sans mémoire locale */ }
+  rendreDashboard();
+}
+try { DASH.onglet = localStorage.getItem("fkb2b-dash-onglet") || "ventes"; } catch (e) { DASH.onglet = "ventes"; }
+
+const REA_MOTIFS = [
+  [1, "Rupture", "rupture", "plus de stock en boutique : envoi urgent"],
+  [2, "Rupture sous 7 jours", "j7", "moins de 7 jours de stock au rythme actuel"],
+  [3, "Moins de 14 jours", "j14", "moins de 14 jours de stock : à recharger vite"],
+  [4, "Best-seller", "top", "bon vendeur du réseau : on sécurise le stock"],
+  [5, "Complément", "plus", "complément de tailles ou opportunité réseau"],
+];
+function reaRang(priorite) {
+  const p = String(priorite || "");
+  return /^P1 - Rupture/i.test(p) ? 1 : /^P1/i.test(p) ? 2 : /^P2/i.test(p) ? 3 : /^P3/i.test(p) ? 4 : 5;
+}
+const reaMotif = rang => REA_MOTIFS.find(m => m[0] === rang) || REA_MOTIFS[4];
+const reaJour = iso => new Date(iso + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" });
+
+async function chargerReaDash() {
+  const corps = document.getElementById("dash-corps");
+  const kpis = document.getElementById("dash-kpis");
+  const p_magasins = DASH.choisis.length ? DASH.choisis : null;
+  const jeton = ++DASH.chargement;
+  corps.innerHTML = `<div class="dash-section"><div class="compte-produits">Chargement du réassort…</div></div>`;
+  if (kpis) kpis.innerHTML = "";
+  const semaines = await api("/rest/v1/rpc/dash_rea_semaines", { corps: { p_magasins } }).catch(() => null);
+  if (jeton !== DASH.chargement) return;
+  if (!semaines?.length) {
+    corps.innerHTML = `<div class="dash-section"><div class="dash-vide">Aucun réassort chargé pour ces magasins.
+      Le classeur du lundi (reassort_AAAAMMJJ.xlsx) se dépose dans le centre d'import.</div></div>`;
+    return;
+  }
+  if (!semaines.some(s => s.semaine === DASH.reaSemaine)) DASH.reaSemaine = semaines[0].semaine;
+  const lignes = await api("/rest/v1/rpc/dash_rea_hebdo", { corps: { p_magasins, p_semaine: DASH.reaSemaine } }).catch(() => null);
+  if (jeton !== DASH.chargement) return;
+  DASH.rea = { semaines, lignes: (lignes || []).map(l => ({ ...l, rang: reaRang(l.priorite) })) };
+  dessinerReaDash();
+}
+function choisirReaSemaine(s) { DASH.reaSemaine = s; chargerReaDash(); }
+function choisirReaMotif(m) { DASH.reaMotif = DASH.reaMotif === m ? null : m; dessinerReaDash(); }
+function choisirReaVue(v) { DASH.reaVue = v; dessinerReaDash(); }
+function choisirReaMarque(m) { DASH.reaMarque = m || null; dessinerReaDash(); }
+
+function dessinerReaDash() {
+  const corps = document.getElementById("dash-corps");
+  const kpis = document.getElementById("dash-kpis");
+  if (!corps || !DASH.rea) return;
+  const tout = DASH.rea.lignes;
+  const lignes = tout.filter(l => (!DASH.reaMotif || l.rang === DASH.reaMotif) && (!DASH.reaMarque || l.marque === DASH.reaMarque));
+  const magasins = [...new Set(tout.map(l => l.magasin))];
+  const vue = magasins.length > 1 ? (DASH.reaVue || "produit") : "magasin";
+  const somme = (L, f) => L.reduce((t, l) => t + Number(f(l) || 0), 0);
+  const pieces = somme(lignes, l => l.quantite), valeur = somme(lignes, l => l.valeur);
+  const urgents = somme(lignes.filter(l => l.rang <= 2), l => l.quantite);
+  if (kpis) kpis.innerHTML = [
+    [dashNb(pieces), "pièces envoyées"],
+    [dashNb(new Set(lignes.map(l => l.reference)).size), "références"],
+    [dashNb(new Set(lignes.map(l => l.magasin)).size), "magasins livrés"],
+    [eur(valeur), "valeur prix de gros"],
+    [pieces ? Math.round(urgents * 100 / pieces) + " %" : "—", "pour rupture ou < 7 j"],
+  ].map(([v, t]) => `<div class="dash-kpi"><b>${v}</b><span>${t}</span></div>`).join("");
+
+  const marques = [...new Set(tout.map(l => l.marque).filter(Boolean))].sort();
+  const controles = `
+    <div class="dash-ligne" style="margin-top:12px">
+      <span class="compte-produits" style="margin:0">Semaine :</span>
+      ${DASH.rea.semaines.slice(0, 8).map(s => `<button class="puce-claire dash-chip${s.semaine === DASH.reaSemaine ? " on" : ""}"
+          onclick="choisirReaSemaine('${s.semaine}')" title="${dashNb(s.pieces)} pièces · ${dashNb(s.references_)} références">Réa du ${reaJour(s.semaine)}</button>`).join("")}
+    </div>
+    <div class="dash-ligne" style="margin-top:8px">
+      <span class="compte-produits" style="margin:0">Pourquoi :</span>
+      ${REA_MOTIFS.map(([r, lib, , aide]) => {
+        const n = somme(tout.filter(l => l.rang === r), l => l.quantite);
+        return n ? `<button class="puce-claire dash-chip${DASH.reaMotif === r ? " on" : ""}" title="${aide}"
+          onclick="choisirReaMotif(${r})">${lib} · ${dashNb(n)}</button>` : "";
+      }).join("")}
+      <span class="tb-sep"></span>
+      <select class="rea-select" onchange="choisirReaMarque(this.value)">
+        <option value="">Toutes les marques</option>
+        ${marques.map(m => `<option${DASH.reaMarque === m ? " selected" : ""}>${echapperHTML(m)}</option>`).join("")}
+      </select>
+      ${magasins.length > 1 ? `<span class="tb-sep"></span>
+        <button class="puce-claire dash-chip${vue === "produit" ? " on" : ""}" onclick="choisirReaVue('produit')">Par produit</button>
+        <button class="puce-claire dash-chip${vue === "magasin" ? " on" : ""}" onclick="choisirReaVue('magasin')">Par magasin</button>` : ""}
+    </div>`;
+
+  let contenu;
+  if (!lignes.length) contenu = `<div class="dash-vide">Rien dans ce réassort avec ces filtres.</div>`;
+  else if (vue === "magasin") {
+    const parMag = new Map();
+    for (const l of lignes) { if (!parMag.has(l.magasin)) parMag.set(l.magasin, []); parMag.get(l.magasin).push(l); }
+    contenu = [...parMag.entries()].sort((a, b) => somme(b[1], l => l.quantite) - somme(a[1], l => l.quantite)).map(([m, L]) => `
+      <div class="rea-bloc">
+        <h4>${echapperHTML(L[0].nom_magasin || m)} <small>${dashNb(somme(L, l => l.quantite))} pièces · ${dashNb(L.length)} références · ${eur(somme(L, l => l.valeur))}</small></h4>
+        <div class="dash-grille">${L.map(l => carteReaDash([l])).join("")}</div>
+      </div>`).join("");
+  } else {
+    const parRef = new Map();
+    for (const l of lignes) { if (!parRef.has(l.reference)) parRef.set(l.reference, []); parRef.get(l.reference).push(l); }
+    const groupes = [...parRef.values()].sort((a, b) =>
+      Math.min(...a.map(l => l.rang)) - Math.min(...b.map(l => l.rang)) || somme(b, l => l.quantite) - somme(a, l => l.quantite));
+    contenu = `<div class="dash-grille">${groupes.map(g => carteReaDash(g)).join("")}</div>`;
+  }
+  corps.innerHTML = `<div class="dash-section">
+      <h3>Réassort du ${new Date(DASH.reaSemaine + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</h3>
+      <div class="compte-produits">Ce que le central envoie cette semaine, et pourquoi. Les chiffres (stock, ventes sur 5 semaines,
+        jours de stock) sont ceux du jour du calcul. Survolez une taille pour son détail.</div>
+      ${controles}
+      ${contenu}
+    </div>`;
+}
+
+function carteReaDash(groupe) {
+  const p = groupe[0];
+  const somme = f => groupe.reduce((t, l) => t + Number(f(l) || 0), 0);
+  const rang = Math.min(...groupe.map(l => l.rang));
+  const [, lib, cls] = reaMotif(rang);
+  // tailles additionnées sur les magasins du groupe
+  const tailles = new Map();
+  for (const l of groupe) for (const t of l.tailles || []) {
+    const x = tailles.get(t.taille) || { qte: 0, stock: 0, ventes: 0, n: 0 };
+    x.qte += Number(t.qte) || 0; x.stock += Number(t.stock) || 0; x.ventes += Number(t.ventes) || 0; x.n++;
+    tailles.set(t.taille, x);
+  }
+  const lignesTailles = [...tailles.entries()].map(([t, x]) =>
+    `<span class="rea-taille${x.stock <= 0 ? " vide" : ""}" title="${echapperHTML(t)} : ${dashNb(x.qte)} envoyée(s) · stock avant envoi ${dashNb(x.stock)} · ${dashNb(x.ventes)} vendue(s) en 5 sem.${groupe.length > 1 ? ` (${x.n} magasin${x.n > 1 ? "s" : ""})` : ""}">${echapperHTML(t)} <b>${dashNb(x.qte)}</b></span>`).join("");
+  let pourquoi;
+  if (groupe.length === 1) {
+    const vides = (p.tailles || []).filter(t => Number(t.stock) <= 0).map(t => t.taille);
+    const couv = p.couverture_j != null && Number(p.couverture_j) < 900 ? `${dashNb(Math.round(Number(p.couverture_j)))} j de stock` : null;
+    pourquoi = [
+      vides.length ? `plus rien en ${vides.slice(0, 4).join(", ")}${vides.length > 4 ? "…" : ""}` : null,
+      `${dashNb(p.ventes_35j)} vendue${Number(p.ventes_35j) > 1 ? "s" : ""} en 5 sem.`,
+      rang > 1 ? `stock ${dashNb(p.stock_boutique)}` : null,
+      rang > 1 && rang < 4 ? couv : null,
+      rang === 5 && p.commentaire ? p.commentaire.toLowerCase() : null,
+    ].filter(Boolean).join(" · ");
+  } else {
+    pourquoi = REA_MOTIFS.map(([r, l]) => [l, groupe.filter(x => x.rang === r).length]).filter(([, n]) => n)
+      .map(([l, n]) => `${l.toLowerCase()} : ${n} mag.`).join(" · ");
+  }
+  const mags = groupe.length > 1
+    ? `<div class="rea-mags">${groupe.slice().sort((a, b) => b.quantite - a.quantite).map(l =>
+        `<span title="${echapperHTML(reaMotif(l.rang)[1])}" class="rea-mag rea-${reaMotif(l.rang)[2]}">${echapperHTML(l.nom_magasin || l.magasin)} ${dashNb(l.quantite)}</span>`).join("")}</div>`
+    : "";
+  return `<div class="dash-carte">
+    <span class="media" title="Ouvrir la fiche produit" onclick="location.hash='#/produit/' + encodeURIComponent('${echapperHTML(p.reference)}')">
+      ${p.photo_url ? `<img class="photo" loading="lazy" src="${echapperHTML(p.photo_url)}" alt="">` : `<span class="photo"></span>`}
+      <span class="rea-qte">${dashNb(somme(l => l.quantite))} pcs</span>
+    </span>
+    <div class="corps">
+      <span class="rea-badge rea-${cls}">${lib}</span>
+      <span class="marque">${echapperHTML(p.marque || "")}</span>
+      <span class="nom">${echapperHTML(p.designation || p.reference)}</span>
+      <span class="ref">${echapperHTML(p.reference)}</span>
+      <div class="rea-tailles">${lignesTailles}</div>
+      <div class="rea-pourquoi">${echapperHTML(pourquoi)}</div>
+      ${mags}
     </div>
   </div>`;
 }

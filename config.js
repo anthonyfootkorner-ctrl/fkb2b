@@ -181,7 +181,19 @@ function estXlsx(fichiers) {
   return fichiers.some(f => f.nom === "xl/workbook.xml");
 }
 
-function xlsxVersTexte(fichiers) {
+/* Noms des feuilles d'un classeur, dans l'ordre, avec le fichier XML de chacune. */
+function xlsxFeuilles(fichiers) {
+  const lire = nom => { const f = fichiers.find(x => x.nom === nom); return f ? new TextDecoder("utf-8").decode(f.tampon) : ""; };
+  const rels = new Map([...lire("xl/_rels/workbook.xml.rels").matchAll(/<Relationship\b[^>]*>/g)].map(m => [
+    (m[0].match(/Id="([^"]+)"/) || [])[1], (m[0].match(/Target="([^"]+)"/) || [])[1]]));
+  return [...lire("xl/workbook.xml").matchAll(/<sheet\b[^>]*>/g)].map(m => {
+    const nom = ((m[0].match(/name="([^"]*)"/) || [])[1] || "").replace(/&amp;/g, "&").replace(/&apos;/g, "'").replace(/&quot;/g, '"');
+    const cible = rels.get((m[0].match(/r:id="([^"]+)"/) || [])[1]) || "";
+    return { nom, fichier: cible ? (cible.startsWith("/") ? cible.slice(1) : "xl/" + cible.replace(/^\.\//, "")) : "" };
+  });
+}
+
+function xlsxVersTexte(fichiers, nomFeuille) {
   const texteDe = (nom) => {
     const f = fichiers.find(x => x.nom === nom);
     return f ? new TextDecoder("utf-8").decode(f.tampon) : "";
@@ -199,8 +211,10 @@ function xlsxVersTexte(fichiers) {
   }
 
   // première feuille déclarée dans le classeur
-  const feuille = (fichiers.find(f => /^xl\/worksheets\/sheet1\.xml$/.test(f.nom))
-    || fichiers.find(f => /^xl\/worksheets\/.*\.xml$/.test(f.nom)));
+  const cible = nomFeuille ? xlsxFeuilles(fichiers).find(f => f.nom === nomFeuille)?.fichier : null;
+  const feuille = (cible && fichiers.find(f => f.nom === cible))
+    || fichiers.find(f => /^xl\/worksheets\/sheet1\.xml$/.test(f.nom))
+    || fichiers.find(f => /^xl\/worksheets\/.*\.xml$/.test(f.nom));
   if (!feuille) throw new Error("aucune feuille dans ce classeur");
   const xml = new TextDecoder("utf-8").decode(feuille.tampon);
 
