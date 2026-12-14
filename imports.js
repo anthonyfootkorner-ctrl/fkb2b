@@ -913,7 +913,13 @@ function lignesReassortHebdo(L) {
     couverture_j: nb(l["Couverture (j)"]), ventes_reseau_35j: nb(l["Ventes réseau 35j"]),
     tailles_boutique: l["Tailles en stock boutique"] || null, designation: l["Désignation"] || null, marque: l["Marque"] || null,
     sous_famille: l["Sous-famille"] || null, saison: l["Saison"] || null,
+    ...colonnesRegleRea(l, nb),
   })).filter(r => r.magasin && r.reference && r.quantite > 0);
+}
+// colonnes du calcul (classeurs depuis le 14/12/2026) : besoin avant plafonnement, cible, règle appliquée…
+function colonnesRegleRea(l, nb) {
+  return { besoin: nb(l["Besoin théorique"]), cible: nb(l["Cible stock (pcs)"]), vitesse: nb(l["Vitesse retenue (/j)"]),
+           couverture_visee: nb(l["Couverture visée (j)"]), reduit: l["Réduit faute de stock"] || null, regle: l["Règle appliquée"] || null };
 }
 // semaine du réassort : date du nom de fichier (reassort_20261214 ou 14122026), sinon le lundi courant
 function semaineReassort(nomFichier) {
@@ -936,16 +942,19 @@ function lignesReassortWeb(L, entete) {
     jours = Math.round((b - a) / 864e5) + 1;
   }
   const rows = L.map(l => {
-    const stock = nb(l["Stock mag (+ en cours)"]), ventes = nb(l[colVentes]);
-    const p = String(l["Priorité"] || "").trim().toUpperCase();
+    const stock = nb(l["Stock boutique (+ BL en cours + transit)"] ?? l["Stock mag (+ en cours)"]), ventes = nb(l[colVentes]);
+    const brut = String(l["Priorité"] || "").trim(), p = brut.toUpperCase();
+    // ancien format : « P1 », « P2 »… ; nouveau : « P1 - Rupture », « Complément taille cœur »… (gardé tel quel)
     const priorite = p === "P1" ? (stock != null && stock <= 0 ? "P1 - Rupture" : "P1 - <7 jours")
-      : p === "P2" ? "P2 - <14 jours" : p === "P3" ? "P3 - Best-seller" : p ? "P4 - Opportunité" : null;
+      : p === "P2" ? "P2 - <14 jours" : p === "P3" ? "P3 - Best-seller" : p === "P4" ? "P4 - Opportunité" : brut || null;
     return {
       magasin: (l["Magasin"] || "").trim().toUpperCase(), reference: (l["Référence"] || "").trim(), taille: (l["Taille"] || "").trim(),
       quantite: Math.round(nb(l["Qté depuis WEB"]) || 0), priorite, commentaire: "Pris sur le stock web",
       stock_boutique: stock, stock_central: nb(l["Stock web"]), ventes_35j: ventes,
       couverture_j: jours && ventes > 0 && stock != null ? Math.round(stock / (ventes / jours) * 10) / 10 : null,
-      ventes_reseau_35j: null, tailles_boutique: null, designation: l["Désignation"] || null, marque: null, sous_famille: null, saison: null,
+      ventes_reseau_35j: null, tailles_boutique: l["Tailles en stock boutique"] || null, designation: l["Désignation"] || null,
+      marque: null, sous_famille: null, saison: null,
+      ...colonnesRegleRea(l, nb),
     };
   }).filter(r => r.magasin && r.reference && r.quantite > 0);
   return { rows, jours };

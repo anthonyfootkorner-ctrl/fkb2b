@@ -1239,6 +1239,10 @@
   .rea-grille th:first-child, .rea-grille td:first-child { text-align: left; }
   .rea-grille tr.envoi td { background: #f4f8ef; } .rea-grille tr.envoi td:nth-child(3) { color: #2e7d32; font-weight: 700; }
   .rea-grille tr.rupt td:nth-child(2) { color: #b42318; font-weight: 700; }
+  .rea-grille td.cible { color: #777; }
+  .rea-reduit { font-size: 11px; color: #b54708; font-weight: 600; }
+  .rea-calcul { font-size: 11px; color: #444; } .rea-calcul summary { cursor: pointer; color: #1a56b0; font-weight: 600; }
+  .rea-calcul div { margin-top: 4px; line-height: 1.35; }
   .rea-grille tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--hairline); }
   .rea-indic { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 4px 8px; font-size: 11px; }
   .rea-indic i { display: block; font-style: normal; color: var(--encre2); font-size: 10px; } .rea-indic b { font-size: 11.5px; color: #111; }
@@ -2366,10 +2370,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1797240256"></script>
-<script src="imports.js?v=1797240256"></script>
-<script src="merch-shopify.js?v=1797240256"></script>
-<script src="moteur-merch.js?v=1797240256"></script>
+<script src="config.js?v=1797242849"></script>
+<script src="imports.js?v=1797242849"></script>
+<script src="merch-shopify.js?v=1797242849"></script>
+<script src="moteur-merch.js?v=1797242849"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -15565,7 +15569,7 @@ const REA_MOTIFS = [
   [2, "Rupture sous 7 jours", "j7", "moins de 7 jours de stock au rythme actuel"],
   [3, "Moins de 14 jours", "j14", "moins de 14 jours de stock : à recharger vite"],
   [4, "Best-seller", "top", "bon vendeur du réseau : on sécurise le stock"],
-  [5, "Complément", "plus", "complément de tailles ou opportunité réseau"],
+  [5, "Complément", "plus", "complément de tailles cœur ou opportunité réseau"],
 ];
 function reaRang(priorite) {
   const p = String(priorite || "");
@@ -15687,7 +15691,7 @@ function carteReaDash(groupe) {
   // grille par taille : stock avant (stock + BL en cours + transit au jour du calcul), réa, stock après,
   // ventes de la période du calcul ; additionnée sur les magasins du groupe
   const grille = new Map();
-  const cell = t => grille.get(t) || (grille.set(t, { avant: 0, rea: 0, ventes: 0, connu: false }), grille.get(t));
+  const cell = t => grille.get(t) || (grille.set(t, { avant: 0, rea: 0, ventes: 0, cible: 0, connu: false, regles: new Set(), reduit: new Set() }), grille.get(t));
   const jours = Number(p.ventes_jours) || 35, sem = Math.max(jours / 7, 0.1);
   const parMagRef = new Map();
   for (const l of groupe) { if (!parMagRef.has(l.magasin)) parMagRef.set(l.magasin, []); parMagRef.get(l.magasin).push(l); }
@@ -15699,20 +15703,35 @@ function carteReaDash(groupe) {
       avant.set(m[1], m[3] ? 0 : Number(m[2].replace(",", ".")));
     for (const l of L) for (const t of l.tailles || []) if (!avant.has(t.taille)) avant.set(t.taille, Number(t.stock) || 0);
     for (const [t, q] of avant) { const c = cell(t); c.avant += Math.max(q, 0); c.connu = true; }
-    for (const l of L) for (const t of l.tailles || []) cell(t.taille).rea += Number(t.qte) || 0;
+    const cibles = new Map();
+    for (const l of L) for (const t of l.tailles || []) {
+      const c = cell(t.taille);
+      c.rea += Number(t.qte) || 0;
+      if (t.cible != null) cibles.set(t.taille, Math.max(cibles.get(t.taille) || 0, Number(t.cible) || 0));
+      if (t.regle) c.regles.add(t.regle);
+      if (t.reduit) c.reduit.add(String(t.reduit).replace(/^oui\s*:\s*/i, ""));
+    }
+    for (const [t, q] of cibles) cell(t).cible += q;
     const vt = (L.find(l => l.ventes_tailles) || {}).ventes_tailles || {};
     for (const [t, q] of Object.entries(vt)) cell(t).ventes += Number(q) || 0;
   }
   const lignesG = [...grille.entries()].sort((a, b) => cleTaille(a[0]) - cleTaille(b[0]));
+  const aCible = lignesG.some(([, c]) => c.cible > 0);
+  const reduites = lignesG.filter(([, c]) => c.reduit.size);
+  const calcul = !multi && lignesG.some(([, c]) => c.regles.size) ? `<details class="rea-calcul"><summary>Détail du calcul</summary>
+      ${lignesG.filter(([, c]) => c.rea || c.regles.size).map(([t, c]) => `<div><b>${echapperHTML(t)}</b> : ${echapperHTML([...c.regles].join(" / ") || "—")}
+        → avait ${dashNb(c.avant)}, reçoit ${dashNb(c.rea)}${c.reduit.size ? ` <span class="rea-reduit">réduit : ${echapperHTML([...c.reduit].join(" / "))}</span>` : ""}</div>`).join("")}
+    </details>` : "";
+  const alerteReduit = reduites.length ? `<div class="rea-reduit" title="le moteur demandait plus, mais le central et le web n'en avaient pas assez">⚠ Réduit faute de stock sur ${reduites.map(([t]) => t).join(", ")}</div>` : "";
   const tot = lignesG.reduce((t, [, c]) => ({ avant: t.avant + c.avant, rea: t.rea + c.rea, ventes: t.ventes + c.ventes }), { avant: 0, rea: 0, ventes: 0 });
   const rosMag = tot.ventes / sem / Math.max(parMagRef.size, 1);
   const couvJ = st => tot.ventes > 0 ? Math.round(st / (tot.ventes / jours)) : null;
   const tableau = `<table class="rea-grille">
-      <thead><tr><th>Taille</th><th>Avant</th><th>Réa</th><th>Après</th><th title="ventes sur ${reaPeriode(jours)}">Vtes</th></tr></thead>
+      <thead><tr><th>Taille</th><th>Avant</th><th>Réa</th><th>Après</th>${aCible ? `<th title="stock visé par le moteur (couverture visée × vitesse)">Cible</th>` : ""}<th title="ventes sur ${reaPeriode(jours)}">Vtes</th></tr></thead>
       <tbody>${lignesG.map(([t, c]) => `<tr class="${c.rea ? "envoi" : ""}${c.avant <= 0 && c.rea ? " rupt" : ""}">
         <td>${echapperHTML(t)}</td><td>${dashNb(c.avant)}</td><td>${c.rea ? "+" + dashNb(c.rea) : ""}</td>
-        <td><b>${dashNb(c.avant + c.rea)}</b></td><td>${c.ventes ? dashNb(c.ventes) : ""}</td></tr>`).join("")}</tbody>
-      <tfoot><tr><td>Total</td><td>${dashNb(tot.avant)}</td><td>+${dashNb(tot.rea)}</td><td><b>${dashNb(tot.avant + tot.rea)}</b></td><td>${dashNb(tot.ventes)}</td></tr></tfoot>
+        <td><b>${dashNb(c.avant + c.rea)}</b></td>${aCible ? `<td class="cible">${c.cible ? dashNb(Math.round(c.cible * 10) / 10) : ""}</td>` : ""}<td>${c.ventes ? dashNb(c.ventes) : ""}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>Total</td><td>${dashNb(tot.avant)}</td><td>+${dashNb(tot.rea)}</td><td><b>${dashNb(tot.avant + tot.rea)}</b></td>${aCible ? "<td></td>" : ""}<td>${dashNb(tot.ventes)}</td></tr></tfoot>
     </table>`;
   const couvAvant = couvJ(tot.avant), couvApres = couvJ(tot.avant + tot.rea);
   const indic = `<div class="rea-indic">
@@ -15757,6 +15776,8 @@ function carteReaDash(groupe) {
       ${tableau}
       ${indic}
       <div class="rea-pourquoi">${echapperHTML(pourquoi)}</div>
+      ${alerteReduit}
+      ${calcul}
       ${mags}
     </div>
   </div>`;
