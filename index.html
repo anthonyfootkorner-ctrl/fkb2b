@@ -1238,6 +1238,7 @@
   .rea-pourquoi { font-size: 11.5px; color: #444; line-height: 1.35; }
   .rea-mags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: auto; }
   .rea-mag { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; }
+  .dash-carte .rea-web { position: absolute; right: 8px; bottom: 8px; background: #5b3aa8; color: #fff; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 999px; }
   .dash-chip.on { background: #111; color: #fff; border-color: #111; }
   .dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 22px 0; }
   .dash-kpi { background: #fff; border: 1px solid var(--hairline); border-radius: 14px; padding: 14px 16px; }
@@ -2355,10 +2356,10 @@
   <button class="btn-noir" id="btn-ajouter">AJOUTER AU PANIER</button>
 </div>
 
-<script src="config.js?v=1797239938"></script>
-<script src="imports.js?v=1797239938"></script>
-<script src="merch-shopify.js?v=1797239938"></script>
-<script src="moteur-merch.js?v=1797239938"></script>
+<script src="config.js?v=1797240256"></script>
+<script src="imports.js?v=1797240256"></script>
+<script src="merch-shopify.js?v=1797240256"></script>
+<script src="moteur-merch.js?v=1797240256"></script>
 <script>
 // Version des CGV acceptée à la commande : à incrémenter à chaque nouvelle version du texte.
 const CGV_VERSION = "2026-08";
@@ -4716,7 +4717,7 @@ function telechargerPrixZero() {
 // stock Duhamel et met à jour les fiches photos : le rejouer ne double rien, et c'est le
 // seul moyen de rattraper une colonne ajoutée depuis (ex. le statut Shopify, 15/10/2026).
 const MODELES_REJOUABLES = ["stock_b2b", "ventes", "ventes_web_fastmag", "objectifs", "stock_magasins",
-  "stock_transit", "stock_preparation", "stock_web_egonet", "stock_fastmag", "stock_shopify", "receptions_wms", "reassort_hebdo"];
+  "stock_transit", "stock_preparation", "stock_web_egonet", "stock_fastmag", "stock_shopify", "receptions_wms", "reassort_hebdo", "reassort_web"];
 
 async function traiterFichier(fichier) {
   const zone = document.getElementById("rapport-import");
@@ -15587,13 +15588,16 @@ function choisirReaSemaine(s) { DASH.reaSemaine = s; chargerReaDash(); }
 function choisirReaMotif(m) { DASH.reaMotif = DASH.reaMotif === m ? null : m; dessinerReaDash(); }
 function choisirReaVue(v) { DASH.reaVue = v; dessinerReaDash(); }
 function choisirReaMarque(m) { DASH.reaMarque = m || null; dessinerReaDash(); }
+function choisirReaOrigine(o) { DASH.reaOrigine = DASH.reaOrigine === o ? null : o; dessinerReaDash(); }
+const reaPeriode = j => !j ? "5 sem." : j % 7 === 0 ? `${j / 7} sem.` : `${j} j`;
 
 function dessinerReaDash() {
   const corps = document.getElementById("dash-corps");
   const kpis = document.getElementById("dash-kpis");
   if (!corps || !DASH.rea) return;
   const tout = DASH.rea.lignes;
-  const lignes = tout.filter(l => (!DASH.reaMotif || l.rang === DASH.reaMotif) && (!DASH.reaMarque || l.marque === DASH.reaMarque));
+  const lignes = tout.filter(l => (!DASH.reaMotif || l.rang === DASH.reaMotif) && (!DASH.reaMarque || l.marque === DASH.reaMarque)
+    && (!DASH.reaOrigine || l.origine === DASH.reaOrigine));
   const magasins = [...new Set(tout.map(l => l.magasin))];
   const vue = magasins.length > 1 ? (DASH.reaVue || "produit") : "magasin";
   const somme = (L, f) => L.reduce((t, l) => t + Number(f(l) || 0), 0);
@@ -15603,6 +15607,7 @@ function dessinerReaDash() {
     [dashNb(pieces), "pièces envoyées"],
     [dashNb(new Set(lignes.map(l => l.reference)).size), "références"],
     [dashNb(new Set(lignes.map(l => l.magasin)).size), "magasins livrés"],
+    [dashNb(somme(lignes.filter(l => l.origine === "WEB"), l => l.quantite)), "dont pris sur le web"],
     [eur(valeur), "valeur prix de gros"],
     [pieces ? Math.round(urgents * 100 / pieces) + " %" : "—", "pour rupture ou < 7 j"],
   ].map(([v, t]) => `<div class="dash-kpi"><b>${v}</b><span>${t}</span></div>`).join("");
@@ -15621,6 +15626,9 @@ function dessinerReaDash() {
         return n ? `<button class="puce-claire dash-chip${DASH.reaMotif === r ? " on" : ""}" title="${aide}"
           onclick="choisirReaMotif(${r})">${lib} · ${dashNb(n)}</button>` : "";
       }).join("")}
+      ${tout.some(l => l.origine === "WEB") ? `<span class="tb-sep"></span>
+        ${[["CENTRAL", "Depuis le central"], ["WEB", "Depuis le web"]].map(([o, lib]) =>
+          `<button class="puce-claire dash-chip${DASH.reaOrigine === o ? " on" : ""}" onclick="choisirReaOrigine('${o}')">${lib} · ${dashNb(somme(tout.filter(l => l.origine === o), l => l.quantite))}</button>`).join("")}` : ""}
       <span class="tb-sep"></span>
       <select class="rea-select" onchange="choisirReaMarque(this.value)">
         <option value="">Toutes les marques</option>
@@ -15638,8 +15646,10 @@ function dessinerReaDash() {
     for (const l of lignes) { if (!parMag.has(l.magasin)) parMag.set(l.magasin, []); parMag.get(l.magasin).push(l); }
     contenu = [...parMag.entries()].sort((a, b) => somme(b[1], l => l.quantite) - somme(a[1], l => l.quantite)).map(([m, L]) => `
       <div class="rea-bloc">
-        <h4>${echapperHTML(L[0].nom_magasin || m)} <small>${dashNb(somme(L, l => l.quantite))} pièces · ${dashNb(L.length)} références · ${eur(somme(L, l => l.valeur))}</small></h4>
-        <div class="dash-grille">${L.map(l => carteReaDash([l])).join("")}</div>
+        <h4>${echapperHTML(L[0].nom_magasin || m)} <small>${dashNb(somme(L, l => l.quantite))} pièces · ${dashNb(new Set(L.map(l => l.reference)).size)} références · ${eur(somme(L, l => l.valeur))}</small></h4>
+        <div class="dash-grille">${[...L.reduce((g, l) => g.set(l.reference, (g.get(l.reference) || []).concat(l)), new Map()).values()]
+          .sort((a, b) => Math.min(...a.map(l => l.rang)) - Math.min(...b.map(l => l.rang)) || somme(b, l => l.quantite) - somme(a, l => l.quantite))
+          .map(g => carteReaDash(g)).join("")}</div>
       </div>`).join("");
   } else {
     const parRef = new Map();
@@ -15650,7 +15660,7 @@ function dessinerReaDash() {
   }
   corps.innerHTML = `<div class="dash-section">
       <h3>Réassort du ${new Date(DASH.reaSemaine + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</h3>
-      <div class="compte-produits">Ce que le central envoie cette semaine, et pourquoi. Les chiffres (stock, ventes sur 5 semaines,
+      <div class="compte-produits">Ce qui part cette semaine du central et du stock web, et pourquoi. Les chiffres (stock, ventes sur 5 semaines,
         jours de stock) sont ceux du jour du calcul. Survolez une taille pour son détail.</div>
       ${controles}
       ${contenu}
@@ -15658,7 +15668,9 @@ function dessinerReaDash() {
 }
 
 function carteReaDash(groupe) {
-  const p = groupe[0];
+  const multi = new Set(groupe.map(l => l.magasin)).size > 1;
+  const p = groupe.slice().sort((a, b) => a.rang - b.rang || (a.origine === "WEB") - (b.origine === "WEB"))[0];
+  const duWeb = groupe.filter(l => l.origine === "WEB").reduce((t, l) => t + Number(l.quantite || 0), 0);
   const somme = f => groupe.reduce((t, l) => t + Number(f(l) || 0), 0);
   const rang = Math.min(...groupe.map(l => l.rang));
   const [, lib, cls] = reaMotif(rang);
@@ -15670,30 +15682,35 @@ function carteReaDash(groupe) {
     tailles.set(t.taille, x);
   }
   const lignesTailles = [...tailles.entries()].map(([t, x]) =>
-    `<span class="rea-taille${x.stock <= 0 ? " vide" : ""}" title="${echapperHTML(t)} : ${dashNb(x.qte)} envoyée(s) · stock avant envoi ${dashNb(x.stock)} · ${dashNb(x.ventes)} vendue(s) en 5 sem.${groupe.length > 1 ? ` (${x.n} magasin${x.n > 1 ? "s" : ""})` : ""}">${echapperHTML(t)} <b>${dashNb(x.qte)}</b></span>`).join("");
+    `<span class="rea-taille${x.stock <= 0 ? " vide" : ""}" title="${echapperHTML(t)} : ${dashNb(x.qte)} envoyée(s) · stock avant envoi ${dashNb(x.stock)} · ${dashNb(x.ventes)} vendue(s) en ${reaPeriode(p.ventes_jours)}${multi ? ` (${x.n} ligne${x.n > 1 ? "s" : ""})` : ""}">${echapperHTML(t)} <b>${dashNb(x.qte)}</b></span>`).join("");
   let pourquoi;
-  if (groupe.length === 1) {
-    const vides = (p.tailles || []).filter(t => Number(t.stock) <= 0).map(t => t.taille);
+  if (!multi) {
+    const vides = [...new Set(groupe.flatMap(l => l.tailles || []).filter(t => Number(t.stock) <= 0).map(t => t.taille))];
     const couv = p.couverture_j != null && Number(p.couverture_j) < 900 ? `${dashNb(Math.round(Number(p.couverture_j)))} j de stock` : null;
     pourquoi = [
       vides.length ? `plus rien en ${vides.slice(0, 4).join(", ")}${vides.length > 4 ? "…" : ""}` : null,
-      `${dashNb(p.ventes_35j)} vendue${Number(p.ventes_35j) > 1 ? "s" : ""} en 5 sem.`,
+      `${dashNb(p.ventes_35j)} vendue${Number(p.ventes_35j) > 1 ? "s" : ""} en ${reaPeriode(p.ventes_jours)}`,
       rang > 1 ? `stock ${dashNb(p.stock_boutique)}` : null,
       rang > 1 && rang < 4 ? couv : null,
       rang === 5 && p.commentaire ? p.commentaire.toLowerCase() : null,
     ].filter(Boolean).join(" · ");
   } else {
-    pourquoi = REA_MOTIFS.map(([r, l]) => [l, groupe.filter(x => x.rang === r).length]).filter(([, n]) => n)
+    pourquoi = REA_MOTIFS.map(([r, l]) => [l, new Set(groupe.filter(x => x.rang === r).map(x => x.magasin)).size]).filter(([, n]) => n)
       .map(([l, n]) => `${l.toLowerCase()} : ${n} mag.`).join(" · ");
   }
-  const mags = groupe.length > 1
-    ? `<div class="rea-mags">${groupe.slice().sort((a, b) => b.quantite - a.quantite).map(l =>
-        `<span title="${echapperHTML(reaMotif(l.rang)[1])}" class="rea-mag rea-${reaMotif(l.rang)[2]}">${echapperHTML(l.nom_magasin || l.magasin)} ${dashNb(l.quantite)}</span>`).join("")}</div>`
+  const parMag = [...groupe.reduce((g, l) => {
+    const x = g.get(l.magasin) || { nom: l.nom_magasin || l.magasin, q: 0, rang: 9 };
+    x.q += Number(l.quantite || 0); x.rang = Math.min(x.rang, l.rang); return g.set(l.magasin, x);
+  }, new Map()).values()];
+  const mags = multi
+    ? `<div class="rea-mags">${parMag.sort((a, b) => b.q - a.q).map(x =>
+        `<span title="${echapperHTML(reaMotif(x.rang)[1])}" class="rea-mag rea-${reaMotif(x.rang)[2]}">${echapperHTML(x.nom)} ${dashNb(x.q)}</span>`).join("")}</div>`
     : "";
   return `<div class="dash-carte">
     <span class="media" title="Ouvrir la fiche produit" onclick="location.hash='#/produit/' + encodeURIComponent('${echapperHTML(p.reference)}')">
       ${p.photo_url ? `<img class="photo" loading="lazy" src="${echapperHTML(p.photo_url)}" alt="">` : `<span class="photo"></span>`}
       <span class="rea-qte">${dashNb(somme(l => l.quantite))} pcs</span>
+      ${duWeb ? `<span class="rea-web" title="pièces prises sur le stock web">${duWeb === somme(l => l.quantite) ? "depuis le web" : `dont ${dashNb(duWeb)} du web`}</span>` : ""}
     </span>
     <div class="corps">
       <span class="rea-badge rea-${cls}">${lib}</span>

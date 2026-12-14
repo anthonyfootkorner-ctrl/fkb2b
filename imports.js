@@ -112,6 +112,15 @@ const MODELES_IMPORT = {
     remplacement_complet: true,
     remplacement_libelle: "remplace le réassort déjà chargé pour la même semaine (date lue dans le nom du fichier)",
   },
+  reassort_web: {
+    /* Réassort « depuis le web » de la semaine (classeur reassort_DEPUIS_WEB_JJMMAAAA.xlsx, onglet
+       « Détail depuis web ») : besoins restants des magasins pris sur le stock web (14/12/2026). */
+    libelle: "Réassort de la semaine depuis le web — classeur (onglet « Détail depuis web »)",
+    sep: ["\t", ";"], encodage: "utf-8",
+    signature: ["Commande", "Magasin", "Référence", "Taille", "Qté depuis WEB", "Priorité"],
+    remplacement_complet: true,
+    remplacement_libelle: "remplace le réassort depuis le web déjà chargé pour la même semaine (le réassort central n'est pas touché)",
+  },
   receptions_wms: {
     /* Réceptions fournisseur attendues au central (export WMS « FTK_ReceptionsDetail ») :
        une ligne par commande d'achat et par taille. Alimente l'onglet « Arrivages ». */
@@ -305,7 +314,7 @@ async function analyserFichierFastmag(fichier) {
 
   // .zip et .xlsx acceptés tels quels : un classeur Excel est un ZIP de XML,
   // on en tire la première feuille ; sinon on cherche un CSV au format connu.
-  let nomAffiche = fichier.name, d = null;
+  let nomAffiche = fichier.name, d = null, joursVentes = null;
   if (estZip(tampon)) {
     let entrees;
     try { entrees = await dezipper(tampon); }
@@ -314,7 +323,8 @@ async function analyserFichierFastmag(fichier) {
     if (estXlsx(entrees)) {
       let texte;
       // le classeur du réassort ouvre sur sa « Synthèse » : on lit l'onglet des transferts
-      const feuilleRea = xlsxFeuilles(entrees).some(f => f.nom === "Tous transferts") ? "Tous transferts" : null;
+      const noms = xlsxFeuilles(entrees).map(f => f.nom);
+      const feuilleRea = ["Tous transferts", "Détail depuis web"].find(n => noms.includes(n)) || null;
       try { texte = xlsxVersTexte(entrees, feuilleRea); }
       catch (e) { return { erreur: "classeur Excel illisible : " + e.message, empreinte }; }
       if (!texte.trim()) return { erreur: "la première feuille de ce classeur est vide", empreinte };
@@ -322,7 +332,14 @@ async function analyserFichierFastmag(fichier) {
       d = detecterModeleImport(octets) || detecterStockB2B(octets);
       if (!d) return { erreur: "format non reconnu : l'en-tête de la feuille ne correspond "
         + "à aucun modèle connu", empreinte };
-      nomAffiche = fichier.name + (feuilleRea ? " → Tous transferts" : " → feuille 1");
+      nomAffiche = fichier.name + (feuilleRea ? " → " + feuilleRea : " → feuille 1");
+      // période des ventes du moteur (onglet Paramètres, « sales_days ») : 35 j d'habitude, 13 j le 14/12
+      if (noms.includes("Paramètres")) {
+        try {
+          const m = xlsxVersTexte(entrees, "Paramètres").match(/^(?:sales_days|periode_ventes_jours)\t(\d+)/m);
+          if (m) joursVentes = Number(m[1]);
+        } catch (e) { /* sans paramètres : 35 j par défaut */ }
+      }
     } else {
       for (const e of entrees) {
         if (!/\.(csv|txt|tsv)$/i.test(e.nom) || /summary/i.test(e.nom)) continue;
@@ -369,7 +386,7 @@ async function analyserFichierFastmag(fichier) {
   }
 
   return { modele, libelle: spec.libelle, spec, empreinte, fichier: nomAffiche, entete,
-           lignes, lues: enregistrements.length - 1, quarantaine, stats };
+           lignes, lues: enregistrements.length - 1, quarantaine, stats, joursVentes };
 }
 
 // Les tarifs Fastmag contiennent encore des références préfixées par un code
@@ -465,6 +482,8 @@ function mapperVersTables(analyse) {
     }
     case "reassort_hebdo":
       return [{ table: "reassorts_hebdo", rows: lignesReassortHebdo(L) }];
+    case "reassort_web":
+      return [{ table: "reassorts_hebdo (depuis le web)", rows: lignesReassortWeb(L, analyse.entete).rows }];
     case "objectifs": {
       const parCle = new Map();
       for (const l of L) {
@@ -840,6 +859,7 @@ async function executerImport(analyse, surProgres) {
   if (analyse.modele === "stock_web_egonet") return executerStockWebEgonet(analyse, surProgres);
   if (analyse.modele === "comptes") return executerComptes(analyse, surProgres);
   if (analyse.modele === "reassort_hebdo") return executerReassortHebdo(analyse, surProgres);
+  if (analyse.modele === "reassort_web") return executerReassortHebdo(analyse, surProgres);
 
   const plans = mapperVersTables(analyse);
   if (analyse.modele === "ventes" || analyse.modele === "ventes_web_fastmag") {
@@ -902,18 +922,50 @@ function semaineReassort(nomFichier) {
   const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return d.toISOString().slice(0, 10);
 }
+// Réassort depuis le web : la priorité est écrite « P1 », « P2 »… ; une P1 sans stock est une rupture.
+// Les ventes couvrent la période de l'intitulé (« Ventes mag 01→13/12 »).
+function lignesReassortWeb(L, entete) {
+  const nb = v => { const x = parseFloat(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(x) ? x : null; };
+  const colVentes = (entete || []).find(c => /^Ventes mag/i.test(c)) || "";
+  const per = colVentes.match(/(\d{1,2})(?:\/(\d{1,2}))?\s*→\s*(\d{1,2})\/(\d{1,2})/);
+  let jours = null;
+  if (per) {
+    const an = new Date().getFullYear();
+    const a = new Date(an, Number(per[2] || per[4]) - 1, Number(per[1])), b = new Date(an, Number(per[4]) - 1, Number(per[3]));
+    if (a > b) a.setFullYear(an - 1);
+    jours = Math.round((b - a) / 864e5) + 1;
+  }
+  const rows = L.map(l => {
+    const stock = nb(l["Stock mag (+ en cours)"]), ventes = nb(l[colVentes]);
+    const p = String(l["Priorité"] || "").trim().toUpperCase();
+    const priorite = p === "P1" ? (stock != null && stock <= 0 ? "P1 - Rupture" : "P1 - <7 jours")
+      : p === "P2" ? "P2 - <14 jours" : p === "P3" ? "P3 - Best-seller" : p ? "P4 - Opportunité" : null;
+    return {
+      magasin: (l["Magasin"] || "").trim().toUpperCase(), reference: (l["Référence"] || "").trim(), taille: (l["Taille"] || "").trim(),
+      quantite: Math.round(nb(l["Qté depuis WEB"]) || 0), priorite, commentaire: "Pris sur le stock web",
+      stock_boutique: stock, stock_central: nb(l["Stock web"]), ventes_35j: ventes,
+      couverture_j: jours && ventes > 0 && stock != null ? Math.round(stock / (ventes / jours) * 10) / 10 : null,
+      ventes_reseau_35j: null, tailles_boutique: null, designation: l["Désignation"] || null, marque: null, sous_famille: null, saison: null,
+    };
+  }).filter(r => r.magasin && r.reference && r.quantite > 0);
+  return { rows, jours };
+}
+
 async function executerReassortHebdo(analyse, surProgres) {
-  const rows = lignesReassortHebdo(analyse.lignes);
+  const web = analyse.modele === "reassort_web";
+  const lu = web ? lignesReassortWeb(analyse.lignes, analyse.entete) : null;
+  const rows = web ? lu.rows : lignesReassortHebdo(analyse.lignes);
+  const joursVentes = web ? lu.jours : (analyse.joursVentes || 35);
   if (!rows.length) throw new Error("aucune quantité proposée dans ce fichier");
   const semaine = semaineReassort(analyse.fichier);
   let bilan = null;
   for (let i = 0; i < rows.length; i += 1000) {
     bilan = await api("/rest/v1/rpc/rea_hebdo_charger", { corps: { p_semaine: semaine, p_rows: rows.slice(i, i + 1000),
-      p_premier: i === 0, p_source: analyse.fichier } });
+      p_premier: i === 0, p_source: analyse.fichier, p_origine: web ? "WEB" : "CENTRAL", p_ventes_jours: joursVentes } });
     surProgres(`réassort du ${semaine.split("-").reverse().join("/")} : ${Math.min(i + 1000, rows.length)}/${rows.length} lignes…`);
   }
   await apiFonction("journal", { entree: {
-    fichier: `${analyse.fichier} (semaine du ${semaine.split("-").reverse().join("/")})`, modele: "reassort_hebdo", empreinte: analyse.empreinte,
+    fichier: `${analyse.fichier} (semaine du ${semaine.split("-").reverse().join("/")})`, modele: analyse.modele, empreinte: analyse.empreinte,
     lignes_lues: analyse.lues, crees: Number(bilan?.total_semaine) || rows.length, maj: 0, inchanges: 0,
     quarantaine: 0, statut: "OK" } });
   return Number(bilan?.total_semaine) || rows.length;
