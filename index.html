@@ -15660,7 +15660,7 @@ function dessinerReaDash() {
   }
   corps.innerHTML = `<div class="dash-section">
       <h3>Réassort du ${new Date(DASH.reaSemaine + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</h3>
-      <div class="compte-produits">Ce qui part cette semaine du central et du stock web, et pourquoi. Les chiffres (stock, ventes sur 5 semaines,
+      <div class="compte-produits">Ce qui part cette semaine du central et du stock web, et pourquoi. Les chiffres (stock, ventes de la période du calcul,
         jours de stock) sont ceux du jour du calcul. Survolez une taille pour son détail.</div>
       ${controles}
       ${contenu}
