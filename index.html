@@ -15836,7 +15836,7 @@ const PROP_STATUTS = [["A_VALIDER", "À décider"], ["VALIDE", "Validées"], ["R
 function propCartesVisibles() {
   return DASH.prop.cartes.filter(c => (!DASH.propStatutF || c.statut === DASH.propStatutF)
     && (!DASH.propMag || c.magasin === DASH.propMag) && (!DASH.propMarque || c.marque === DASH.propMarque)
-    && (!DASH.choisis.length || DASH.choisis.includes(c.magasin)));
+));
 }
 
 function dessinerPropalDash() {
