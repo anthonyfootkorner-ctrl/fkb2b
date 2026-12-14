@@ -1233,6 +1233,16 @@
   .rea-rupture { background: #fde2df; color: #b42318; } .rea-j7 { background: #ffe8cc; color: #b54708; }
   .rea-j14 { background: #fff5c2; color: #7a6000; } .rea-top { background: #dfeafe; color: #1a56b0; } .rea-plus { background: #efefec; color: #555; }
   .rea-tailles { display: flex; flex-wrap: wrap; gap: 4px; }
+  .rea-grille { width: 100%; border-collapse: collapse; font-size: 11px; color: #333; }
+  .rea-grille th { font-size: 9.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--encre2); text-align: right; padding: 2px 3px; border-bottom: 1px solid var(--hairline); }
+  .rea-grille td { text-align: right; padding: 2px 3px; border-bottom: 1px solid #f1f1ef; }
+  .rea-grille th:first-child, .rea-grille td:first-child { text-align: left; }
+  .rea-grille tr.envoi td { background: #f4f8ef; } .rea-grille tr.envoi td:nth-child(3) { color: #2e7d32; font-weight: 700; }
+  .rea-grille tr.vide td:nth-child(2) { color: #b42318; font-weight: 700; }
+  .rea-grille tfoot td { font-weight: 700; border-bottom: 0; border-top: 1px solid var(--hairline); }
+  .rea-indic { display: grid; grid-template-columns: repeat(auto-fit, minmax(70px, 1fr)); gap: 4px 8px; font-size: 11px; }
+  .rea-indic i { display: block; font-style: normal; color: var(--encre2); font-size: 10px; } .rea-indic b { font-size: 11.5px; color: #111; }
+  .rea-section .dash-grille { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .rea-taille { font-size: 11px; border: 1px solid var(--hairline); border-radius: 6px; padding: 2px 6px; color: #333; cursor: default; }
   .rea-taille b { color: #111; } .rea-taille.vide { border-color: #f1b5ae; background: #fff4f2; }
   .rea-pourquoi { font-size: 11.5px; color: #444; line-height: 1.35; }
@@ -15658,10 +15668,10 @@ function dessinerReaDash() {
       Math.min(...a.map(l => l.rang)) - Math.min(...b.map(l => l.rang)) || somme(b, l => l.quantite) - somme(a, l => l.quantite));
     contenu = `<div class="dash-grille">${groupes.map(g => carteReaDash(g)).join("")}</div>`;
   }
-  corps.innerHTML = `<div class="dash-section">
+  corps.innerHTML = `<div class="dash-section rea-section">
       <h3>Réassort du ${new Date(DASH.reaSemaine + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</h3>
       <div class="compte-produits">Ce qui part cette semaine du central et du stock web, et pourquoi. Les chiffres (stock, ventes de la période du calcul,
-        jours de stock) sont ceux du jour du calcul. Survolez une taille pour son détail.</div>
+        jours de stock) sont ceux du jour du calcul. « Avant » = stock + BL en cours + transit ; « Après » = avant + réa (central et web).</div>
       ${controles}
       ${contenu}
     </div>`;
@@ -15674,15 +15684,42 @@ function carteReaDash(groupe) {
   const somme = f => groupe.reduce((t, l) => t + Number(f(l) || 0), 0);
   const rang = Math.min(...groupe.map(l => l.rang));
   const [, lib, cls] = reaMotif(rang);
-  // tailles additionnées sur les magasins du groupe
-  const tailles = new Map();
-  for (const l of groupe) for (const t of l.tailles || []) {
-    const x = tailles.get(t.taille) || { qte: 0, stock: 0, ventes: 0, n: 0 };
-    x.qte += Number(t.qte) || 0; x.stock += Number(t.stock) || 0; x.ventes += Number(t.ventes) || 0; x.n++;
-    tailles.set(t.taille, x);
+  // grille par taille : stock avant (stock + BL en cours + transit au jour du calcul), réa, stock après,
+  // ventes de la période du calcul ; additionnée sur les magasins du groupe
+  const grille = new Map();
+  const cell = t => grille.get(t) || (grille.set(t, { avant: 0, rea: 0, ventes: 0, connu: false }), grille.get(t));
+  const jours = Number(p.ventes_jours) || 35, sem = Math.max(jours / 7, 0.1);
+  const parMagRef = new Map();
+  for (const l of groupe) { if (!parMagRef.has(l.magasin)) parMagRef.set(l.magasin, []); parMagRef.get(l.magasin).push(l); }
+  for (const L of parMagRef.values()) {
+    const avant = new Map();
+    // « L(2+5) » = 2 en stock + 5 du réa · « M(14*) » = rien en stock, 14 du réa · « S(8) » = 8 en stock
+    const tb = (L.find(l => l.tailles_boutique) || {}).tailles_boutique || "";
+    for (const m of tb.matchAll(/([^\s·(]+)\((\d+(?:[.,]\d+)?)(?:\+\d+(?:[.,]\d+)?)?(\*)?\)/g))
+      avant.set(m[1], m[3] ? 0 : Number(m[2].replace(",", ".")));
+    for (const l of L) for (const t of l.tailles || []) if (!avant.has(t.taille)) avant.set(t.taille, Number(t.stock) || 0);
+    for (const [t, q] of avant) { const c = cell(t); c.avant += Math.max(q, 0); c.connu = true; }
+    for (const l of L) for (const t of l.tailles || []) cell(t.taille).rea += Number(t.qte) || 0;
+    const vt = (L.find(l => l.ventes_tailles) || {}).ventes_tailles || {};
+    for (const [t, q] of Object.entries(vt)) cell(t).ventes += Number(q) || 0;
   }
-  const lignesTailles = [...tailles.entries()].map(([t, x]) =>
-    `<span class="rea-taille${x.stock <= 0 ? " vide" : ""}" title="${echapperHTML(t)} : ${dashNb(x.qte)} envoyée(s) · stock avant envoi ${dashNb(x.stock)} · ${dashNb(x.ventes)} vendue(s) en ${reaPeriode(p.ventes_jours)}${multi ? ` (${x.n} ligne${x.n > 1 ? "s" : ""})` : ""}">${echapperHTML(t)} <b>${dashNb(x.qte)}</b></span>`).join("");
+  const lignesG = [...grille.entries()].sort((a, b) => cleTaille(a[0]) - cleTaille(b[0]));
+  const tot = lignesG.reduce((t, [, c]) => ({ avant: t.avant + c.avant, rea: t.rea + c.rea, ventes: t.ventes + c.ventes }), { avant: 0, rea: 0, ventes: 0 });
+  const rosMag = tot.ventes / sem / Math.max(parMagRef.size, 1);
+  const couvJ = st => tot.ventes > 0 ? Math.round(st / (tot.ventes / jours)) : null;
+  const tableau = `<table class="rea-grille">
+      <thead><tr><th>Taille</th><th>Avant</th><th>Réa</th><th>Après</th><th title="ventes sur ${reaPeriode(jours)}">Vtes</th></tr></thead>
+      <tbody>${lignesG.map(([t, c]) => `<tr class="${c.rea ? "envoi" : ""}${c.avant <= 0 && c.rea ? " vide" : ""}">
+        <td>${echapperHTML(t)}</td><td>${dashNb(c.avant)}</td><td>${c.rea ? "+" + dashNb(c.rea) : ""}</td>
+        <td><b>${dashNb(c.avant + c.rea)}</b></td><td>${c.ventes ? dashNb(c.ventes) : ""}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>Total</td><td>${dashNb(tot.avant)}</td><td>+${dashNb(tot.rea)}</td><td><b>${dashNb(tot.avant + tot.rea)}</b></td><td>${dashNb(tot.ventes)}</td></tr></tfoot>
+    </table>`;
+  const couvAvant = couvJ(tot.avant), couvApres = couvJ(tot.avant + tot.rea);
+  const indic = `<div class="rea-indic">
+      <span title="ventes ÷ semaines${multi ? " ÷ magasins" : ""} (période du calcul : ${reaPeriode(jours)})"><i>ROS ${multi ? "moy. mag" : "mag"}</i><b>${dashRos(Math.round(rosMag * 100) / 100)}/sem</b></span>
+      ${p.ros_reseau != null ? `<span title="ventes du périmètre réseau ÷ magasins détenteurs ÷ semaines, même période"><i>ROS réseau</i><b>${dashRos(p.ros_reseau)}/sem</b></span>` : ""}
+      ${couvAvant != null ? `<span title="jours de stock au rythme des ventes de la période"><i>Couverture</i><b>${dashNb(couvAvant)} j → ${dashNb(couvApres)} j</b></span>` : ""}
+    </div>`;
   let pourquoi;
   if (!multi) {
     const vides = [...new Set(groupe.flatMap(l => l.tailles || []).filter(t => Number(t.stock) <= 0).map(t => t.taille))];
@@ -15717,7 +15754,8 @@ function carteReaDash(groupe) {
       <span class="marque">${echapperHTML(p.marque || "")}</span>
       <span class="nom">${echapperHTML(p.designation || p.reference)}</span>
       <span class="ref">${echapperHTML(p.reference)}</span>
-      <div class="rea-tailles">${lignesTailles}</div>
+      ${tableau}
+      ${indic}
       <div class="rea-pourquoi">${echapperHTML(pourquoi)}</div>
       ${mags}
     </div>
