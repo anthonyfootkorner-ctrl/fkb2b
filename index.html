@@ -13975,7 +13975,7 @@ let AFF = { magasins: [], magasin: null, onglet: "versements", periode: "semaine
             releve: null, voirTout: false, chargement: 0, filtreCat: null };
 const AFF_ONGLETS = [["versements", "Versements"], ["promos", "Promos autorisées"], ["releves", "Relevés"]];
 const AFF_PERIODES = [["semaine", "Semaine en cours"], ["s-1", "Semaine dernière"], ["mois", "Mois en cours"], ["mois-1", "Mois précédent"]];
-const AFF_CATS = { plein: "Vendu au prix de base", plus: "Vendu plus cher que le prix de base", liste: "Promo autorisée", hors: "Remise hors liste", divers: "« DIVERS », facturé à 100 %" };
+const AFF_CATS = { plein: "Vendu au prix de base", plus: "Vendu plus cher que le prix de base", liste: "Promo autorisée", hors: "Remise hors liste", divers: "« DIVERS », facturé à 100 %", carte: "Cartes cadeaux (vendues, moins celles utilisées en paiement)" };
 const AFF_STATUTS = { valide: "Validé", facture: "Facturé, contrôlé", envoye: "Envoyé", regle: "Réglé" };
 const affIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const affJour = iso => iso ? String(iso).slice(0, 10).split("-").reverse().join("/") : "—";
