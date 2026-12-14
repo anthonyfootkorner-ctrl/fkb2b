@@ -121,6 +121,15 @@ const MODELES_IMPORT = {
     remplacement_complet: true,
     remplacement_libelle: "remplace le réassort depuis le web déjà chargé pour la même semaine (le réassort central n'est pas touché)",
   },
+  propal_rea: {
+    /* Propal de réassort à valider à la main (ex. propal_implantation_chaussures_affilies_JJMMAAAA.xlsx,
+       onglet « Détail par pointure ») : alimente l'onglet PROPAL REASSORT du dashboard (14/12/2026). */
+    libelle: "Propal de réassort à valider (onglet « Détail par pointure »)",
+    sep: ["\t", ";"], encodage: "utf-8",
+    signature: ["Magasin", "Client", "Référence", "Qté", "Source", "Prix gros"],
+    remplacement_complet: true,
+    remplacement_libelle: "remplace la même propal (nom du fichier) tant qu'elle n'a pas été générée pour Fastmag — les décisions déjà prises sont effacées",
+  },
   receptions_wms: {
     /* Réceptions fournisseur attendues au central (export WMS « FTK_ReceptionsDetail ») :
        une ligne par commande d'achat et par taille. Alimente l'onglet « Arrivages ». */
@@ -324,7 +333,7 @@ async function analyserFichierFastmag(fichier) {
       let texte;
       // le classeur du réassort ouvre sur sa « Synthèse » : on lit l'onglet des transferts
       const noms = xlsxFeuilles(entrees).map(f => f.nom);
-      const feuilleRea = ["Tous transferts", "Détail depuis web"].find(n => noms.includes(n)) || null;
+      const feuilleRea = ["Tous transferts", "Détail depuis web", "Détail par pointure"].find(n => noms.includes(n)) || null;
       try { texte = xlsxVersTexte(entrees, feuilleRea); }
       catch (e) { return { erreur: "classeur Excel illisible : " + e.message, empreinte }; }
       if (!texte.trim()) return { erreur: "la première feuille de ce classeur est vide", empreinte };
@@ -484,6 +493,8 @@ function mapperVersTables(analyse) {
       return [{ table: "reassorts_hebdo", rows: lignesReassortHebdo(L) }];
     case "reassort_web":
       return [{ table: "reassorts_hebdo (depuis le web)", rows: lignesReassortWeb(L, analyse.entete).rows }];
+    case "propal_rea":
+      return [{ table: "propals_rea (à valider)", rows: lignesPropal(L) }];
     case "objectifs": {
       const parCle = new Map();
       for (const l of L) {
@@ -860,6 +871,7 @@ async function executerImport(analyse, surProgres) {
   if (analyse.modele === "comptes") return executerComptes(analyse, surProgres);
   if (analyse.modele === "reassort_hebdo") return executerReassortHebdo(analyse, surProgres);
   if (analyse.modele === "reassort_web") return executerReassortHebdo(analyse, surProgres);
+  if (analyse.modele === "propal_rea") return executerPropal(analyse, surProgres);
 
   const plans = mapperVersTables(analyse);
   if (analyse.modele === "ventes" || analyse.modele === "ventes_web_fastmag") {
@@ -978,6 +990,37 @@ async function executerReassortHebdo(analyse, surProgres) {
     lignes_lues: analyse.lues, crees: Number(bilan?.total_semaine) || rows.length, maj: 0, inchanges: 0,
     quarantaine: 0, statut: "OK" } });
   return Number(bilan?.total_semaine) || rows.length;
+}
+
+// Propal : une ligne par magasin, référence et pointure (ou taille), avec la source (CENTRAL / WEB)
+function lignesPropal(L) {
+  const nb = v => { const x = parseFloat(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(x) ? x : null; };
+  const col = (l, ...noms) => { for (const n of noms) if (l[n] != null && String(l[n]).trim() !== "") return String(l[n]).trim(); return ""; };
+  return L.map(l => ({
+    magasin: col(l, "Magasin").toUpperCase(), client: col(l, "Client").replace(/\.0$/, ""), reference: col(l, "Référence"),
+    taille: col(l, "Pointure", "Taille"), quantite: Math.round(nb(l["Qté"]) || 0), source: col(l, "Source").toUpperCase(),
+    designation: col(l, "Désignation") || null, couleur: col(l, "Couleur") || null, marque: col(l, "Marque") || null,
+    sous_famille: col(l, "Sous-famille") || null, saison: col(l, "Saison") || null,
+    ventes_succ: nb(l[Object.keys(l).find(k => /^Ventes succ/i.test(k))]), ventes_web: nb(l[Object.keys(l).find(k => /^Ventes web/i.test(k))]),
+    nb_succ_vendeuses: Math.round(nb(l[Object.keys(l).find(k => /^Nb succ/i.test(k))]) || 0) || null,
+    prix_gros: nb(l["Prix gros"]), motif: col(l, "Motif", "Pourquoi") || null,
+  })).filter(r => r.magasin && r.reference && r.quantite > 0);
+}
+async function executerPropal(analyse, surProgres) {
+  const rows = lignesPropal(analyse.lignes);
+  if (!rows.length) throw new Error("aucune quantité dans cette propal");
+  const semaine = semaineReassort(analyse.fichier);
+  const campagne = String(analyse.fichier || "propal").replace(/\s*→.*$/, "").replace(/\.(xlsx|csv|txt)$/i, "");
+  let bilan = null;
+  for (let i = 0; i < rows.length; i += 1000) {
+    bilan = await api("/rest/v1/rpc/propal_charger", { corps: { p_semaine: semaine, p_campagne: campagne,
+      p_rows: rows.slice(i, i + 1000), p_premier: i === 0 } });
+    surProgres(`propal ${campagne} : ${Math.min(i + 1000, rows.length)}/${rows.length} lignes…`);
+  }
+  await apiFonction("journal", { entree: {
+    fichier: `${analyse.fichier} (propal ${campagne})`, modele: analyse.modele, empreinte: analyse.empreinte,
+    lignes_lues: analyse.lues, crees: Number(bilan?.total) || rows.length, maj: 0, inchanges: 0, quarantaine: 0, statut: "OK" } });
+  return Number(bilan?.total) || rows.length;
 }
 
 async function executerStockWebEgonet(analyse, surProgres) {
