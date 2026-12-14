@@ -15699,8 +15699,11 @@ function carteReaDash(groupe) {
     const avant = new Map();
     // « L(2+5) » = 2 en stock + 5 du réa · « M(14*) » = rien en stock, 14 du réa · « S(8) » = 8 en stock
     const tb = (L.find(l => l.tailles_boutique) || {}).tailles_boutique || "";
-    for (const m of tb.matchAll(/([^\s·(]+)\((\d+(?:[.,]\d+)?)(?:\+\d+(?:[.,]\d+)?)?(\*)?\)/g))
-      avant.set(m[1], m[3] ? 0 : Number(m[2].replace(",", ".")));
+    // découpage sur « · » : une taille peut contenir un espace (« 10 ANS », « 42 2/3 »)
+    for (const morceau of tb.split("·")) {
+      const m = morceau.trim().match(/^(.+?)\((\d+(?:[.,]\d+)?)(?:\+\d+(?:[.,]\d+)?)?(\*)?\)$/);
+      if (m) avant.set(m[1].trim(), m[3] ? 0 : Number(m[2].replace(",", ".")));
+    }
     for (const l of L) for (const t of l.tailles || []) if (!avant.has(t.taille)) avant.set(t.taille, Number(t.stock) || 0);
     for (const [t, q] of avant) { const c = cell(t); c.avant += Math.max(q, 0); c.connu = true; }
     const cibles = new Map();
