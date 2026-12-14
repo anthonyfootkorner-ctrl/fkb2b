@@ -273,20 +273,22 @@ function decouperLigne(ligne, sep) {
 // contenant des retours à la ligne (descriptions Shopify multi-lignes).
 function decouperTexte(texte, sep) {
   const enregistrements = [];
-  let champs = [], courant = "", entreGuillemets = false, vide = true;
+  // un guillemet n'ouvre un texte qu'en tout début de champ : ailleurs il est gardé tel quel
+  // (Fastmag a des codes-barres saisis avec un guillemet, ex. « "1289956"1289956 », qui avalaient des milliers de lignes)
+  let champs = [], courant = "", entreGuillemets = false, vide = true, debut = true;
   for (let i = 0; i < texte.length; i++) {
     const c = texte[i];
     if (entreGuillemets) {
       if (c === '"' && texte[i + 1] === '"') { courant += '"'; i++; }
       else if (c === '"') entreGuillemets = false;
       else courant += c;
-    } else if (c === '"') { entreGuillemets = true; vide = false; }
-    else if (c === sep) { champs.push(courant); courant = ""; vide = false; }
+    } else if (c === '"' && debut) { entreGuillemets = true; vide = false; debut = false; }
+    else if (c === sep) { champs.push(courant); courant = ""; vide = false; debut = true; }
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && texte[i + 1] === "\n") i++;
       if (!vide || courant.length) { champs.push(courant); enregistrements.push(champs); }
-      champs = []; courant = ""; vide = true;
-    } else { courant += c; vide = false; }
+      champs = []; courant = ""; vide = true; debut = true;
+    } else { courant += c; vide = false; debut = false; }
   }
   if (!vide || courant.length) { champs.push(courant); enregistrements.push(champs); }
   return enregistrements;
