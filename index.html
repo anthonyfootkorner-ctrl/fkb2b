@@ -1224,8 +1224,13 @@
   .dash-chip { cursor: pointer; }
   .rea-onglets { margin-top: 12px; }
   .prop-gen { margin: 14px 0 4px; padding: 10px 14px; border-radius: 10px; background: #fff7e6; border: 1px solid #f3d9a4; color: #333; font-size: 13px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .prop-gen.ok { background: #eef7ea; border-color: #b9dcae; }
-  .prop-gen .btn-noir[disabled] { opacity: .45; cursor: not-allowed; }
+  .prop-sorties { border-collapse: collapse; width: 100%; max-width: 980px; }
+  .prop-sorties th { text-align: left; font-size: 11px; color: #666; padding: 2px 10px 6px 0; }
+  .prop-sorties td { padding: 7px 10px 7px 0; border-top: 1px solid #f0dcb4; vertical-align: middle; }
+  .prop-sorties .btn-noir { margin-left: 0; padding: 7px 14px; font-size: 12px; margin-right: 8px; }
+  .prop-sorties .puce-claire { color: #1a1a1a; border-color: #cfcac3; }
+  .prop-lot { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; color: #276b1a; margin: 2px 10px 2px 0; }
+  .prop-rien { color: #999; }
   .prop-actions { display: flex; gap: 6px; margin-top: 8px; }
   .prop-actions .puce-claire { color: #1a1a1a; border-color: #cfcac3; }
   .prop-actions .puce-claire.on { background: #111; color: #fff; border-color: #111; }
@@ -15798,8 +15803,8 @@ function carteReaDash(groupe) {
 }
 
 /* ---- Onglet « Propal réassort » (14/12/2026) : propositions envoyées par Anthony (ex. implantation
-   chaussures affiliés), validées ou refusées carte par carte ; une fois tout décidé, génère les imports
-   Fastmag (central et web séparés) et ajoute les lignes validées au réassort de la semaine. ---- */
+   chaussures affiliés), validées ou refusées carte par carte ; chaque import Fastmag se sort à part (un magasin, une source),
+   sans attendre que tout soit décidé, et ses lignes rejoignent le réassort de la semaine. ---- */
 const peutPropal = () => estAdmin || MON_ROLE === "admin_commercial";
 async function chargerPropalDash() {
   const corps = document.getElementById("dash-corps");
@@ -15817,9 +15822,13 @@ async function chargerPropalDash() {
     return;
   }
   if (!camps.some(c => c.campagne === DASH.propCamp)) DASH.propCamp = camps[0].campagne;
-  const lignes = await api("/rest/v1/rpc/dash_propal_detail", { corps: { p_campagne: DASH.propCamp } }).catch(() => []);
+  let lignes, lots;
+  try {
+    [lignes, lots] = await Promise.all(["dash_propal_detail", "dash_propal_lots"].map(f =>
+      api("/rest/v1/rpc/" + f, { corps: { p_campagne: DASH.propCamp } })));
+  } catch (e) { corps.innerHTML = `<div class="dash-section"><div class="dash-vide">${echapperHTML(e.message)}</div></div>`; return; }
   if (jeton !== DASH.chargement) return;
-  DASH.prop = { camps, cartes: (lignes || []).map(c => ({ ...c, statut: propStatut(c) })) };
+  DASH.prop = { camps, lots: lots || [], cartes: (lignes || []).map(c => ({ ...c, statut: propStatut(c) })) };
   dessinerPropalDash();
 }
 function propStatut(c) {
@@ -15843,44 +15852,52 @@ function dessinerPropalDash() {
   const kpis = document.getElementById("dash-kpis");
   if (!corps || !DASH.prop) return;
   const tout = DASH.prop.cartes;
-  const camp = DASH.prop.camps.find(c => c.campagne === DASH.propCamp) || DASH.prop.camps[0];
-  const genere = !!camp.genere_le;
   const toutesT = tout.flatMap(c => (c.tailles || []).map(t => ({ ...t, magasin: c.magasin })));
   const pcs = L => L.reduce((s, t) => s + propQte(t), 0);
   const val = L => L.reduce((s, t) => s + propQte(t) * (Number(t.prix) || 0), 0);
-  const aDecider = toutesT.filter(t => t.statut === "A_VALIDER"), valides = toutesT.filter(t => t.statut === "VALIDE");
+  const valides = toutesT.filter(t => t.statut === "VALIDE");
   if (kpis) kpis.innerHTML = [
     [dashNb(pcs(toutesT)), "pièces proposées"],
     [dashNb(tout.length), "cartes (réf × magasin)"],
     [dashNb(tout.filter(c => c.statut === "A_VALIDER").length), "cartes à décider"],
     [dashNb(pcs(valides)), "pièces validées"],
+    [dashNb(pcs(valides.filter(t => t.genere))), "pièces déjà sorties"],
     [eur(val(valides)), "valeur validée (prix de gros)"],
   ].map(([v, t]) => `<div class="dash-kpi"><b>${v}</b><span>${t}</span></div>`).join("");
   const visibles = propCartesVisibles();
   const magasins = [...new Set(tout.map(c => c.magasin))].sort();
   const marques = [...new Set(tout.map(c => c.marque).filter(Boolean))].sort();
   const nbStatut = s => tout.filter(c => c.statut === s).length;
-  const actionsMasse = !genere && visibles.length ? `
+  const ouvertes = visibles.filter(c => c.tailles.some(t => !t.genere));
+  const actionsMasse = ouvertes.length ? `
       <span class="tb-sep"></span>
-      <button class="puce-claire" onclick="deciderPropMasse('VALIDE')">✓ Valider les ${dashNb(visibles.length)} affichées</button>
-      <button class="puce-claire" onclick="deciderPropMasse('REFUSE')">✕ Refuser les ${dashNb(visibles.length)} affichées</button>` : "";
-  const barreGen = genere
-    ? `<div class="prop-gen ok">Générée le ${new Date(camp.genere_le).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} :
-        les lignes validées sont dans l'onglet Réassort. Les décisions sont figées.
-        <button class="puce-claire" onclick="genererPropal()">⬇ Retélécharger les fichiers Fastmag</button>
-        <button class="puce-claire" onclick="rouvrirPropal()" title="seulement si les fichiers n'ont PAS été importés dans Fastmag">Annuler la génération</button></div>`
-    : `<div class="prop-gen">${aDecider.length
-        ? `Encore <b>${dashNb(tout.filter(c => c.statut === "A_VALIDER").length)}</b> carte(s) à décider avant de générer les fichiers Fastmag.`
-        : `Tout est décidé : ${dashNb(pcs(valides))} pièces validées.`}
-        <button class="btn-noir" ${aDecider.length || !valides.length ? "disabled" : ""} onclick="genererPropal()">Générer les fichiers Fastmag et ajouter au réassort</button></div>`;
+      <button class="puce-claire" onclick="deciderPropMasse('VALIDE')">✓ Valider les ${dashNb(ouvertes.length)} affichées</button>
+      <button class="puce-claire" onclick="deciderPropMasse('REFUSE')">✕ Refuser les ${dashNb(ouvertes.length)} affichées</button>` : "";
+  // un bouton = un fichier : une source, pour un magasin ou pour tous
+  const cellule = (src, mag) => {
+    const attente = pcs(valides.filter(t => !t.genere && t.source === src && (!mag || t.magasin === mag)));
+    const lots = DASH.prop.lots.filter(l => l.source === src && (!mag || l.magasin === mag));
+    const sortir = attente ? `<button class="btn-noir" onclick="sortirPropal('${src}', ${mag ? `'${echapperHTML(mag)}'` : "null"}, ${attente})">Sortir · ${dashNb(attente)} pcs</button>` : "";
+    const sortis = mag
+      ? lots.map(l => `<span class="prop-lot">✓ ${new Date(l.genere_le).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })} · ${dashNb(l.pieces)} pcs
+          <button class="puce-claire" onclick="telechargerLotsPropal([${l.id}], '${src}', '${echapperHTML(mag)}')">⬇ Fichier</button>
+          <button class="puce-claire" onclick="rouvrirPropal(${l.id})" title="seulement si ce fichier n'a PAS été importé dans Fastmag">Annuler</button></span>`).join("")
+      : lots.length ? `<span class="prop-lot"><button class="puce-claire" onclick="telechargerLotsPropal([${lots.map(l => l.id)}], '${src}', null)">⬇ Tout ce qui est sorti · ${dashNb(lots.reduce((t, l) => t + Number(l.pieces), 0))} pcs</button></span>` : "";
+    return sortir + sortis || `<span class="prop-rien">rien de validé</span>`;
+  };
+  const nomMag = m => (tout.find(c => c.magasin === m) || {}).nom_magasin || m;
+  const barreGen = `<div class="prop-gen"><table class="prop-sorties">
+      <thead><tr><th>Fichiers Fastmag</th><th>Central</th><th>Web</th></tr></thead>
+      <tbody>${magasins.concat(magasins.length > 1 ? [null] : []).map(m => `<tr${m ? "" : ' class="tous"'}><td><b>${m ? echapperHTML(nomMag(m)) : "Tous les magasins"}</b></td>
+        <td>${cellule("CENTRAL", m)}</td><td>${cellule("WEB", m)}</td></tr>`).join("")}</tbody></table></div>`;
   corps.innerHTML = `<div class="dash-section rea-section">
       <h3>Propal réassort</h3>
       <div class="compte-produits">Valide ou refuse chaque carte (une référence dans un magasin), corrige une quantité par taille si besoin.
-        Quand tout est décidé, le bouton génère les imports Fastmag (un fichier central, un fichier web) et ajoute les lignes validées au réassort de la semaine.</div>
+        Pas besoin de tout décider : chaque bouton « Sortir » télécharge un seul import Fastmag avec ce qui est validé à ce moment-là, et l'ajoute au réassort de la semaine.</div>
       <div class="dash-ligne" style="margin-top:12px">
         <span class="compte-produits" style="margin:0">Propal :</span>
         ${DASH.prop.camps.map(c => `<button class="puce-claire dash-chip${c.campagne === DASH.propCamp ? " on" : ""}" onclick="choisirPropCamp('${echapperHTML(c.campagne)}')"
-           title="${dashNb(c.pieces)} pièces">${echapperHTML(c.campagne.replace(/_/g, " "))}${c.genere_le ? " ✓" : c.a_valider ? ` · ${dashNb(c.a_valider)} à décider` : ""}</button>`).join("")}
+           title="${dashNb(c.pieces)} pièces">${echapperHTML(c.campagne.replace(/_/g, " "))}${c.a_valider ? ` · ${dashNb(c.a_valider)} à décider` : c.a_sortir ? " · à sortir" : " ✓"}</button>`).join("")}
       </div>
       <div class="dash-ligne" style="margin-top:8px">
         ${PROP_STATUTS.map(([s, lib]) => nbStatut(s) ? `<button class="puce-claire dash-chip${DASH.propStatutF === s ? " on" : ""}" onclick="choisirPropStatut('${s}')">${lib} · ${dashNb(nbStatut(s))}</button>` : "").join("")}
@@ -15891,29 +15908,32 @@ function dessinerPropalDash() {
         ${actionsMasse}
       </div>
       ${barreGen}
-      ${visibles.length ? `<div class="dash-grille">${visibles.map(c => cartePropal(c, genere)).join("")}</div>` : `<div class="dash-vide">Rien avec ces filtres.</div>`}
+      ${visibles.length ? `<div class="dash-grille">${visibles.map(c => cartePropal(c)).join("")}</div>` : `<div class="dash-vide">Rien avec ces filtres.</div>`}
     </div>`;
 }
 
-function cartePropal(c, genere) {
+function cartePropal(c) {
   const ts = (c.tailles || []).slice().sort((a, b) => cleTaille(a.taille) - cleTaille(b.taille));
   const stock = c.stock_mag || {};
   const toutesTailles = [...new Set(Object.keys(stock).filter(t => Number(stock[t]) > 0).concat(ts.map(t => t.taille)))].sort((a, b) => cleTaille(a) - cleTaille(b));
-  const parT = new Map(ts.map(t => [t.taille, t]));
+  // une pointure peut venir du central ET du web : une ligne par source
+  const parT = ts.reduce((m, t) => m.set(t.taille, (m.get(t.taille) || []).concat(t)), new Map());
   const total = ts.reduce((s, t) => s + (t.statut === "REFUSE" ? 0 : propQte(t)), 0);
   const web = ts.filter(t => t.source === "WEB").reduce((s, t) => s + propQte(t), 0);
   const [lib, cls] = { A_VALIDER: ["À décider", "j14"], VALIDE: ["Validée", "ok"], REFUSE: ["Refusée", "rupture"], MIXTE: ["Partielle", "j7"] }[c.statut] || ["?", "plus"];
-  const ids = ts.map(t => t.id).join(",");
+  const ids = ts.filter(t => !t.genere).map(t => t.id).join(",");
+  const sorties = ts.filter(t => t.genere && t.statut === "VALIDE").reduce((s, t) => s + propQte(t), 0);
   const tableau = `<table class="rea-grille">
       <thead><tr><th>Taille</th><th title="stock du magasin aujourd'hui">Stock</th><th>Propal</th><th title="C = central, W = web">Src</th><th>Après</th></tr></thead>
-      <tbody>${toutesTailles.map(t => {
-        const l = parT.get(t), s = Math.max(Number(stock[t]) || 0, 0);
+      <tbody>${toutesTailles.flatMap(t => (parT.get(t) || [null]).map((l, i, L) => {
+        const s = Math.max(Number(stock[t]) || 0, 0);
         const q = l ? propQte(l) : 0;
-        const champ = l ? (genere || l.statut === "REFUSE" ? (q ? "+" + dashNb(q) : "0")
+        const cumul = L.slice(0, i + 1).reduce((n, x) => n + (x && x.statut !== "REFUSE" ? propQte(x) : 0), 0);
+        const champ = l ? (l.genere || l.statut === "REFUSE" ? (q ? "+" + dashNb(q) : "0")
           : `<input class="prop-q" type="number" min="0" max="99" value="${q}" onchange="changerQtePropal(${l.id}, this.value)">`) : "";
-        return `<tr class="${l && q && l.statut !== "REFUSE" ? "envoi" : ""}"><td>${echapperHTML(t)}</td><td>${dashNb(s)}</td><td>${champ}</td>
-          <td>${l ? (l.source === "WEB" ? "W" : "C") : ""}</td><td><b>${dashNb(s + (l && l.statut !== "REFUSE" ? q : 0))}</b></td></tr>`;
-      }).join("")}</tbody>
+        return `<tr class="${l && q && l.statut !== "REFUSE" ? "envoi" : ""}"><td>${echapperHTML(t)}</td><td>${i ? "" : dashNb(s)}</td><td>${champ}</td>
+          <td>${l ? (l.source === "WEB" ? "W" : "C") : ""}</td><td><b>${dashNb(s + cumul)}</b></td></tr>`;
+      })).join("")}</tbody>
       <tfoot><tr><td>Total</td><td>${dashNb(Object.values(stock).reduce((s, q) => s + Math.max(Number(q) || 0, 0), 0))}</td><td>+${dashNb(total)}</td><td></td><td></td></tr></tfoot>
     </table>`;
   const pourquoi = [
@@ -15923,7 +15943,7 @@ function cartePropal(c, genere) {
     c.nb_succ_vendeuses ? `${dashNb(c.nb_succ_vendeuses)} succ. vendeuses` : null,
     `ici : ${dashNb(c.ventes_mag || 0)} vendue(s) sur 5 sem.`,
   ].filter(Boolean).join(" · ");
-  const boutons = genere ? "" : `<div class="prop-actions">
+  const boutons = !ids ? "" : `<div class="prop-actions">
       <button class="puce-claire${c.statut === "VALIDE" ? " on" : ""}" onclick="deciderPropal([${ids}], 'VALIDE')">✓ Valider</button>
       <button class="puce-claire${c.statut === "REFUSE" ? " on" : ""}" onclick="deciderPropal([${ids}], 'REFUSE')">✕ Refuser</button>
       ${c.statut !== "A_VALIDER" ? `<button class="puce-claire" onclick="deciderPropal([${ids}], 'A_VALIDER')" title="remettre à décider">↺</button>` : ""}
@@ -15935,7 +15955,7 @@ function cartePropal(c, genere) {
       ${web ? `<span class="rea-web">${web === total ? "depuis le web" : `dont ${dashNb(web)} du web`}</span>` : ""}
     </span>
     <div class="corps">
-      <span class="rea-badge rea-${cls}">${lib}</span>
+      <span class="rea-badge rea-${cls}">${lib}${sorties ? (ids ? ` · ${dashNb(sorties)} pcs sorties` : " · sortie") : ""}</span>
       <span class="marque">${echapperHTML(c.marque || "")} · ${echapperHTML(c.nom_magasin || c.magasin)}</span>
       <span class="nom">${echapperHTML(c.designation || c.reference)}</span>
       <span class="ref">${echapperHTML(c.reference)}${c.couleur ? " · " + echapperHTML(c.couleur) : ""}${c.saison ? " · " + echapperHTML(c.saison) : ""}</span>
@@ -15954,9 +15974,10 @@ async function deciderPropal(ids, statut) {
   rafraichirCampPropal(); dessinerPropalDash();
 }
 async function deciderPropMasse(statut) {
-  const ids = propCartesVisibles().flatMap(c => (c.tailles || []).map(t => t.id));
+  const cartes = propCartesVisibles().filter(c => c.tailles.some(t => !t.genere));
+  const ids = cartes.flatMap(c => c.tailles.filter(t => !t.genere).map(t => t.id));
   if (!ids.length) return;
-  if (!confirm(`${statut === "VALIDE" ? "Valider" : "Refuser"} les ${propCartesVisibles().length} cartes affichées ?`)) return;
+  if (!confirm(`${statut === "VALIDE" ? "Valider" : "Refuser"} les ${cartes.length} cartes affichées ?`)) return;
   await deciderPropal(ids, statut);
 }
 async function changerQtePropal(id, valeur) {
@@ -15972,28 +15993,34 @@ function rafraichirCampPropal() {
   if (!camp) return;
   const T = DASH.prop.cartes.flatMap(c => c.tailles || []);
   camp.a_valider = T.filter(t => t.statut === "A_VALIDER").length;
+  camp.a_sortir = T.filter(t => t.statut === "VALIDE" && !t.genere && propQte(t) > 0).length;
 }
 
 // Fichiers d'import Fastmag : même format 26 colonnes que le moteur (tabulations, LF, latin-1) ;
-// un n° de commande par client, découpé en -1, -2… au-delà de 100 lignes sans jamais couper une référence.
-function fichierFastmagPropal(lignes, prefixe) {
-  const d = new Date(), d2 = new Date(Date.now() + 2 * 864e5);
-  const fr = x => x.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const date = fr(d), liv = fr(d2), preco = prefixe + date.replace(/\//g, "");
+// un n° de commande par lot, daté du jour de sortie (identique au retéléchargement), avec une lettre à partir
+// du 2e fichier du même jour pour le même client et la même source ; découpé en -1, -2… au-delà de 100 lignes
+// sans jamais couper une référence.
+function fichierFastmagPropal(lignes) {
+  const fr = iso => iso.split("-").reverse().join("/");
   const propre = v => String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
   const entete = ["Numéro de commande", "Date", "CLIENT", "Commande", "escompte", "filler", "port", "frais postaux", "adlivraison",
     "devise", "date de liv sou", "date de liv prev", "Référence PRECO FW15", "filler", "BarCode", "COULEUR", "Taille",
     "DESIGNATION", "QUANTITE", "PU", "remise", "total HT", "TOTAL TAXES", "taux devises", "filler", "filler"];
   const sortie = [entete.join("\t")];
-  const parClient = new Map();
-  for (const l of lignes) { if (!parClient.has(l.client)) parClient.set(l.client, []); parClient.get(l.client).push(l); }
-  for (const [client, L] of parClient) {
+  const parLot = new Map();
+  for (const l of lignes) { if (!parLot.has(l.lot)) parLot.set(l.lot, []); parLot.get(l.lot).push(l); }
+  for (const L of parLot.values()) {
+    const { source, client, jour, rang } = L[0];
+    const prefixe = source === "WEB" ? "PROPW" : "PROPC", date = fr(jour);
+    const apres = new Date(jour + "T12:00:00Z"); apres.setUTCDate(apres.getUTCDate() + 2);
+    const liv = fr(apres.toISOString().slice(0, 10)), preco = prefixe + date.replace(/\//g, "");
+    const lettre = rang > 1 ? (rang <= 26 ? String.fromCharCode(64 + rang) : "R" + rang) : "";
     const parRef = [...L.reduce((m, l) => m.set(l.reference, (m.get(l.reference) || []).concat(l)), new Map()).values()];
     const paquets = []; let cour = [];
     for (const g of parRef) { if (cour.length && cour.length + g.length > 100) { paquets.push(cour); cour = []; } cour = cour.concat(g); }
     if (cour.length) paquets.push(cour);
     paquets.forEach((P, i) => {
-      const num = prefixe + date + client + (paquets.length > 1 ? "-" + (i + 1) : "");
+      const num = prefixe + date + client + lettre + (paquets.length > 1 ? "-" + (i + 1) : "");
       for (const l of P) sortie.push([num, date, client, "BL", "0", "", "0", "0", "LIVRAISON", "EUR", liv, liv, preco, "",
         propre(l.reference), propre(l.couleur), propre(l.taille), propre(l.designation), String(l.quantite), Number(l.pu).toFixed(2),
         "0", "0", "0", "1", "", ""].join("\t"));
@@ -16002,34 +16029,28 @@ function fichierFastmagPropal(lignes, prefixe) {
   return sortie.join("\n") + "\n";
 }
 
-async function genererPropal() {
-  const camp = DASH.prop.camps.find(c => c.campagne === DASH.propCamp);
-  if (!camp.genere_le && !confirm("Générer les fichiers Fastmag ? Les décisions seront figées et les lignes validées ajoutées au réassort de la semaine.")) return;
-  let lignes;
-  try { lignes = await api("/rest/v1/rpc/propal_generer", { corps: { p_campagne: DASH.propCamp } }); }
-  catch (e) { alert("Génération impossible : " + e.message); return; }
-  // garde-fou : jamais de ligne sans prix valide, sans client ou avec une taille inconnue de Fastmag
-  const bonnes = [], ecartees = [];
-  for (const l of lignes || []) {
-    const pu = Number(l.pu);
-    if (!(pu > 0) || pu !== pu) ecartees.push(`${l.magasin} ${l.reference} ${l.taille} : prix manquant`);
-    else if (!l.client) ecartees.push(`${l.magasin} ${l.reference} ${l.taille} : n° client manquant`);
-    else if (!l.taille_connue) ecartees.push(`${l.magasin} ${l.reference} ${l.taille} : taille inconnue dans Fastmag`);
-    else bonnes.push(l);
-  }
-  const nom = DASH.propCamp.replace(/[^\w-]+/g, "_");
-  for (const [src, prefixe] of [["CENTRAL", "PROPC"], ["WEB", "PROPW"]]) {
-    const L = bonnes.filter(l => l.source === src);
-    if (L.length) telechargerLatin1(`IMPORT_FASTMAG_PROPAL_${src === "WEB" ? "DEPUIS_WEB" : "CENTRAL"}_${nom}.txt`, fichierFastmagPropal(L, prefixe));
-  }
-  const tot = src => bonnes.filter(l => l.source === src).reduce((s, l) => s + Number(l.quantite), 0);
-  alert(`Fichiers Fastmag générés : central ${tot("CENTRAL")} pièces, web ${tot("WEB")} pièces.`
-    + (ecartees.length ? `\n\n⚠ ${ecartees.length} ligne(s) écartée(s) des fichiers :\n` + ecartees.slice(0, 20).join("\n") : ""));
+async function sortirPropal(source, magasin, pieces) {
+  const ou = source === "WEB" ? "web" : "central";
+  const nom = magasin ? (DASH.prop.cartes.find(c => c.magasin === magasin) || {}).nom_magasin || magasin : "tous les magasins";
+  if (!confirm(`Sortir le fichier ${ou} · ${nom} : ${pieces} pièces validées ?\n\nElles sont ajoutées au réassort de la semaine et ne sont plus modifiables.`)) return;
+  let r;
+  try { r = await api("/rest/v1/rpc/propal_generer", { corps: { p_campagne: DASH.propCamp, p_source: source, p_magasin: magasin } }); }
+  catch (e) { alert("Sortie impossible : " + e.message); return; }
+  if (r.lots.length) await telechargerLotsPropal(r.lots, source, magasin);
+  if (r.ecartees.length) alert(`⚠ ${r.ecartees.length} ligne(s) laissée(s) hors du fichier, toujours à sortir :\n` + r.ecartees.slice(0, 20).join("\n"));
   chargerPropalDash();
 }
-async function rouvrirPropal() {
-  if (!confirm("Annuler la génération ? À faire seulement si les fichiers n'ont PAS été importés dans Fastmag : les lignes sortent du réassort et la propal redevient modifiable.")) return;
-  try { await api("/rest/v1/rpc/propal_rouvrir", { corps: { p_campagne: DASH.propCamp } }); }
+async function telechargerLotsPropal(lots, source, magasin) {
+  let lignes;
+  try { lignes = await api("/rest/v1/rpc/propal_fichier", { corps: { p_lots: lots } }); }
+  catch (e) { alert("Téléchargement impossible : " + e.message + "\nLe fichier reste disponible avec le bouton ⬇."); return; }
+  if (!lignes?.length) { alert("Ce fichier a été annulé : rechargez la page."); return; }
+  const l0 = lignes[0], jour = l0.jour.split("-").reverse().join("");
+  telechargerLatin1(`IMPORT_FASTMAG_PROPAL_${source === "WEB" ? "DEPUIS_WEB" : "CENTRAL"}_${magasin || "TOUS"}_${jour}${magasin && l0.rang > 1 ? "_" + l0.rang : ""}.txt`, fichierFastmagPropal(lignes));
+}
+async function rouvrirPropal(lot) {
+  if (!confirm("Annuler ce fichier ? À faire seulement s'il n'a PAS été importé dans Fastmag : ses lignes sortent du réassort et redeviennent modifiables.")) return;
+  try { await api("/rest/v1/rpc/propal_rouvrir", { corps: { p_lot: lot } }); }
   catch (e) { alert(e.message); return; }
   chargerPropalDash();
 }
