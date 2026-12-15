@@ -15872,7 +15872,8 @@ function dessinerPropalDash() {
   const actionsMasse = ouvertes.length ? `
       <span class="tb-sep"></span>
       <button class="puce-claire" onclick="deciderPropMasse('VALIDE')">✓ Valider les ${dashNb(ouvertes.length)} affichées</button>
-      <button class="puce-claire" onclick="deciderPropMasse('REFUSE')">✕ Refuser les ${dashNb(ouvertes.length)} affichées</button>` : "";
+      <button class="puce-claire" onclick="deciderPropMasse('REFUSE')">✕ Refuser les ${dashNb(ouvertes.length)} affichées</button>
+      ${ouvertes.some(c => c.statut !== "A_VALIDER") ? `<button class="puce-claire" onclick="deciderPropMasse('A_VALIDER')" title="efface les décisions des cartes affichées, sauf ce qui est déjà sorti en fichier">↺ Tout remettre à décider</button>` : ""}` : "";
   // un bouton = un fichier : une source, pour un magasin ou pour tous
   const cellule = (src, mag) => {
     const attente = pcs(valides.filter(t => !t.genere && t.source === src && (!mag || t.magasin === mag)));
@@ -15977,7 +15978,7 @@ async function deciderPropMasse(statut) {
   const cartes = propCartesVisibles().filter(c => c.tailles.some(t => !t.genere));
   const ids = cartes.flatMap(c => c.tailles.filter(t => !t.genere).map(t => t.id));
   if (!ids.length) return;
-  if (!confirm(`${statut === "VALIDE" ? "Valider" : "Refuser"} les ${cartes.length} cartes affichées ?`)) return;
+  if (!confirm(`${{ VALIDE: "Valider", REFUSE: "Refuser", A_VALIDER: "Remettre à décider" }[statut]} les ${cartes.length} cartes affichées ?`)) return;
   await deciderPropal(ids, statut);
 }
 async function changerQtePropal(id, valeur) {
