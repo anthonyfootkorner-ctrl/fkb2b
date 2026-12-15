@@ -11806,6 +11806,7 @@ async function rendreValeurStock() {
     <div class="vs-tete"><h1>Valeur du stock</h1>
       <button class="vs-bouton vs-gerer" onclick="ouvrirDepotVS()">＋ Nouveau dépôt</button>
       <button class="vs-bouton discret" onclick="exporterToutVS(this)">⬇ Export Excel complet</button>
+      <button class="vs-bouton discret" onclick="ouvrirMailVS()">✉️ Mail du reporting</button>
       <button class="vs-bouton discret" onclick="imageMailVS(this)">📷 Image pour mail</button></div>
     <div id="vs-alertes"></div>
     <div id="vs-depot"></div>
@@ -11873,11 +11874,11 @@ function croisesEcoulementVS(L) {
 }
 
 function tableauxCroisesVS(L) {
-  const C = croisesEcoulementVS(L), n = v => Math.round(v) ? dashNb(Math.round(v)) : `<span class="vide">–</span>`;
+  const C = croisesEcoulementVS(L), n = v => Math.round(v) ? dashNb(v) + " €" : `<span class="vide">–</span>`;
   return `<div class="vs-titre" style="margin-top:20px">Par marque et par magasin
       <button class="vs-bouton discret" style="margin-left:auto" onclick="exporterCroisesVS()">⬇ Exporter les 3 tableaux (Excel)</button></div>
-    <div class="vs-sous">Valeur au prix d'achat, en euros.${L.some(x => x.stock == null) ? " Les libérations faites depuis le dernier dépôt comptent dans le libéré, pas encore dans l'écoulé ni le restant." : " Libéré total = écoulé + restant."}</div>
-    ${VS_CROISES.map(([k, lib]) => `<div class="vs-sous-titre" style="margin-top:14px"><i style="background:#f6a46a"></i>${lib}<span>${eur(C.total(k))}</span></div>
+    <div class="vs-sous">Les trois tableaux sont en valeur (€ au prix d'achat), pas en quantité.${L.some(x => x.stock == null) ? " Les libérations faites depuis le dernier dépôt comptent dans le libéré, pas encore dans l'écoulé ni le restant." : " Libéré total = écoulé + restant."}</div>
+    ${VS_CROISES.map(([k, lib]) => `<div class="vs-sous-titre" style="margin-top:14px"><i style="background:#f6a46a"></i>${lib} — valeur €<span>${eur(C.total(k))}</span></div>
       <div class="vs-croise"><table class="tb-table"><thead><tr><th>Marque</th><th class="num">Total</th>${C.magasins.map(c => `<th class="num">${echapperHTML(c)}</th>`).join("")}</tr></thead>
       <tbody>${C.marques.map(m => `<tr><td>${echapperHTML(m)}</td><td class="num"><b>${n(C.ligne(k, m))}</b></td>${C.magasins.map(c => `<td class="num">${n(C.val(k, m, c))}</td>`).join("")}</tr>`).join("")}
       <tr class="tb-total"><td>Total</td><td class="num">${n(C.total(k))}</td>${C.magasins.map(c => `<td class="num">${n(C.colonne(k, c))}</td>`).join("")}</tr></tbody></table></div>`).join("")}`;
@@ -12306,6 +12307,150 @@ async function imageMailVS(btn) {
     setTimeout(() => { btn.textContent = libelle; }, 3500);
   } catch (e) { alert("Image impossible : " + (e.message || e)); btn.textContent = libelle; }
   btn.disabled = false;
+}
+
+/* ---- Mail du reporting ----
+   Le mail hebdomadaire « STOCK AU … » rédigé à partir des dépôts : chiffres clés, une rubrique par nature, points à
+   retenir. Styles écrits dans les balises : les tableaux restent en forme une fois collés dans Gmail. */
+const vsJour = d => d.date_stock.slice(8, 10) + "/" + d.date_stock.slice(5, 7);
+const vsJourLong = d => new Date(d.date_stock + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+
+/* par défaut : le dernier dépôt d'au moins 5 jours avant (reporting à la semaine), sinon le précédent */
+function vsReferenceMail(d) {
+  const avant = VS.depots.slice(0, VS.depots.indexOf(d));
+  return [...avant].reverse().find(x => new Date(d.date_stock) - new Date(x.date_stock) >= 5 * 864e5) || avant[avant.length - 1] || null;
+}
+
+function vsMarquesDe(detail, nature) {
+  const m = new Map();
+  for (const x of detail) if (vsNature(x.nature) === nature) {
+    const n = (x.marque || "").trim() || "Sans marque", a = m.get(n) || { marque: n, p: 0, v: 0 };
+    a.p += Number(x.pieces); a.v += Number(x.valeur); m.set(n, a);
+  }
+  return m;
+}
+
+function composerMailVS(d, detail, ref, detailRef) {
+  const e = echapperHTML, f = n => Math.round(n).toLocaleString("fr-FR");
+  const signe = (n, u = "") => { const r = Math.round(n); return (r > 0 ? "+" : r < 0 ? "−" : "") + f(Math.abs(r)) + u; };
+  const ke = n => (n > 0 ? "+" : n < 0 ? "−" : "") + (Math.abs(n) / 1e3).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " k€";
+  const pct = (v, p) => p ? (v >= p ? "+" : "−") + Math.abs(100 * (v - p) / p).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " %" : "";
+  const court = v => Math.abs(v) >= 1e6 ? (v / 1e6).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " M€" : (v / 1e3).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " k€";
+  const liste = l => l.length < 2 ? l.join("") : l.slice(0, -1).join(", ") + " et " + l[l.length - 1];
+  const bord = "border:1px solid #d9d9d9;padding:6px 10px;color:#222;white-space:nowrap;";
+  const tableau = (tete, lignes) => `<table cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:8px 0 12px;font-size:13px"><thead><tr>${tete.map((x, i) =>
+      `<th style="${bord}background:#f2f2f2;font-weight:bold;text-align:${i ? "right" : "left"}">${x}</th>`).join("")}</tr></thead><tbody>${lignes.map(({ c, gras }) => `<tr>${c.map((x, i) =>
+      `<td style="${bord}text-align:${i ? "right" : "left"};${gras ? "font-weight:bold;background:#fafafa;" : ""}">${x}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const p = x => `<p style="margin:8px 0;color:#222">${x}</p>`;
+  const h = x => `<h2 style="font-size:17px;margin:22px 0 8px;color:#111">${x}</h2>`;
+  const puces = l => `<ul style="margin:8px 0;padding-left:22px;color:#222">${l.map(x => `<li style="margin:4px 0">${x}</li>`).join("")}</ul>`;
+
+  const t = vsTotaux(d), tp = ref ? vsTotaux(ref) : null;
+  const note = ref ? vsNoteBloque(d, ref) : "", tot = vsTotal(t), totp = tp ? vsTotal(tp) : null;
+  // quand le dépôt comparé ne comptait pas le bloqué, l'évolution du total se calcule sans lui
+  const cmp = { valeur: tot.valeur - (note ? t.BLOQUE.valeur : 0), pieces: tot.pieces - (note ? t.BLOQUE.pieces : 0) };
+  const natures = VS_NATURES.filter(([k]) => t[k].valeur || t[k].pieces || (tp && !(k === "BLOQUE" && note) && (tp[k].valeur || tp[k].pieces)))
+    .map(([k, lib]) => ({ k, lib: k === "BLOQUE" ? "Stock bloqué (web)" : k === "BL_LIBERE" ? "BL libérés" : k === "NON_LIVRABLE" ? "Stock non livrable" : lib,
+      v: t[k].valeur, p: t[k].pieces, compare: !!tp && !(k === "BLOQUE" && note), dv: tp ? t[k].valeur - tp[k].valeur : 0, dp: tp ? t[k].pieces - tp[k].pieces : 0, av: tp ? tp[k].valeur : 0, ap: tp ? tp[k].pieces : 0 }));
+
+  let m = p("Bonjour,") + p(`Vous trouverez ci-dessous et en pièce jointe le reporting hebdomadaire des stocks Footkorner au <b>${vsJourLong(d)}</b>, avec leur valorisation au prix d'achat${ref ? ` et les évolutions par rapport au <b>${vsJourLong(ref)}</b>` : ""}.`);
+  const sens = (x, un) => Math.round(x) ? `en ${x > 0 ? "hausse" : "baisse"} de <b>${un}</b>` : "stable";
+  m += h("CHIFFRES CLÉS") + puces([
+    `<b>Valorisation globale de ${f(tot.valeur)} €</b>${totp ? `, ${sens(cmp.valeur - totp.valeur, `${f(Math.abs(cmp.valeur - totp.valeur))} € (${pct(cmp.valeur, totp.valeur)})`)}${note}` : ""}.`,
+    `<b>Volume total de ${f(tot.pieces)} pièces</b>${totp ? `, ${sens(cmp.pieces - totp.pieces, `${f(Math.abs(cmp.pieces - totp.pieces))} pièces (${pct(cmp.pieces, totp.pieces)})`)}${note}` : ""}.`]);
+  m += tableau(ref ? ["Catégorie", `Valorisation ${vsJour(ref)}`, `Valorisation ${vsJour(d)}`, `Pièces au ${vsJour(d)}`, "Évolution valeur", "Évolution pièces"] : ["Catégorie", "Valorisation", "Pièces"], [
+    ...natures.map(n => ({ c: ref ? [n.lib, n.compare ? f(n.av) + " €" : "non compté", f(n.v) + " €", f(n.p), n.compare ? signe(n.dv, " €") : "—", n.compare ? signe(n.dp) : "—"] : [n.lib, f(n.v) + " €", f(n.p)] })),
+    { gras: true, c: ref ? ["TOTAL", f(totp.valeur) + " €", f(tot.valeur) + " €", f(tot.pieces), signe(cmp.valeur - totp.valeur, " €") + (note ? " *" : ""), signe(cmp.pieces - totp.pieces) + (note ? " *" : "")] : ["TOTAL", f(tot.valeur) + " €", f(tot.pieces)] }]);
+  if (note) m += p(`<span style="color:#666;font-size:12px">* Évolution hors stock bloqué, qui n'était pas encore compté au ${vsJour(ref)}.</span>`);
+
+  natures.forEach((n, i) => {
+    const M = vsMarquesDe(detail, n.k), P = ref ? vsMarquesDe(detailRef, n.k) : new Map();
+    const tri = [...M.values()].sort((a, b) => b.v - a.v), max = n.k === "WEB" ? 12 : 10;
+    const vus = tri.length <= max + 1 ? tri : tri.slice(0, max), reste = tri.slice(vus.length);
+    m += h(`${i + 1}. ${n.lib.toUpperCase()} — ${court(n.v)}`);
+    if (tri.length) m += tableau(["Marque", "Valorisation", "Pièces"], [
+      ...vus.map(x => ({ c: [e(x.marque), f(x.v) + " €", f(x.p)] })),
+      ...(reste.length ? [{ c: ["Autres marques", f(reste.reduce((a, x) => a + x.v, 0)) + " €", f(reste.reduce((a, x) => a + x.p, 0))] }] : []),
+      { gras: true, c: ["TOTAL", f(n.v) + " €", f(n.p)] }]);
+    if (VS_SOUS[n.k]) { const s = Object.entries(VS_SOUS[n.k]).map(([c, l]) => [l, d.totaux?.[c]]).filter(([, x]) => x && Number(x.pieces));
+      if (s.length) m += p("Dont " + liste(s.map(([l, x]) => `${l} : <b>${court(Number(x.valeur))}</b> (${f(Number(x.pieces))} pièces)`)) + "."); }
+    if (n.k === "BL_LIBERE" && d.controles?.libere_total) { const c = d.controles;
+      m += p(`Depuis le début, <b>${f(c.libere_total)} pièces</b> ont été libérées : ${f(c.libere_ecoule)} sont écoulées (${Math.round(100 * c.libere_ecoule / c.libere_total)} %) et ${f(n.p)} restent en stock.`); }
+    if (!n.compare) return;
+    m += p(`<b>Évolution ${signe(n.dv) || "0"} € et ${signe(n.dp) || "0"} pièces par rapport au ${vsJour(ref)}.</b>`);
+    // les marques qui portent le mouvement, puis celles qui vont en sens inverse (à partir de 1 k€)
+    const E = [...new Set([...M.keys(), ...P.keys()])].map(k => ({ k, e: (M.get(k)?.v || 0) - (P.get(k)?.v || 0) })).filter(x => Math.abs(x.e) >= 1000);
+    const hausses = E.filter(x => x.e > 0).sort((a, b) => b.e - a.e).slice(0, 3), baisses = E.filter(x => x.e < 0).sort((a, b) => a.e - b.e).slice(0, 3);
+    const dire = l => liste(l.map(x => `<b>${e(x.k)}</b> (${ke(x.e)})`));
+    const ph = [hausses.length && `Principales hausses : ${dire(hausses)}.`, baisses.length && `Principales baisses : ${dire(baisses)}.`].filter(Boolean);
+    if (n.dv < 0) ph.reverse();
+    if (ph.length) m += p(ph.join(" "));
+  });
+
+  if (ref) {
+    const C = natures.filter(n => n.compare && Math.abs(n.dv) >= 1000), dire = l => liste(l.map(n => `<b>${n.lib}</b> (${ke(n.dv)})`));
+    const H = C.filter(n => n.dv > 0).sort((a, b) => b.dv - a.dv), B = C.filter(n => n.dv < 0).sort((a, b) => a.dv - b.dv);
+    const L = [H.length && `En hausse : ${dire(H)}.`, B.length && `En baisse : ${dire(B)}.`].filter(Boolean); if (cmp.valeur < totp.valeur) L.reverse();
+    if (L.length) m += h("POINTS À RETENIR") + puces(L);
+    m += h("CONCLUSION") + p(`La valorisation globale passe de <b>${court(totp.valeur)} à ${court(cmp.valeur)}</b>${note}. Le détail des stocks par marque et par référence est disponible dans le fichier joint.`);
+  }
+  m += p("Cordialement,");
+  return { objet: `STOCK AU ${vsJour(d)}/${d.date_stock.slice(2, 4)}`, html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222">${m}</div>` };
+}
+
+function ouvrirMailVS() {
+  const d = VS.depots.find(x => x.id === VS.choisi); if (!d) { alert("Aucun dépôt à mettre en mail."); return; }
+  const avant = VS.depots.slice(0, VS.depots.indexOf(d)).reverse(), ref = vsReferenceMail(d);
+  const fond = ouvrirModaleDash(`<div class="entete"><div><h4>Mail du reporting</h4><div class="ref">Stock du ${vsDate(d)} — le texte est modifiable avant la copie</div></div>
+      <button class="puce-claire" onclick="fermerModaleDash()">Fermer</button></div>
+    <div class="dash-ligne" style="margin-top:12px">
+      <label class="compte-produits" style="margin:0">Comparé au <select id="vs-mail-ref" onchange="dessinerMailVS()">${avant.map(x => `<option value="${x.id}"${x.id === ref?.id ? " selected" : ""}>${vsDate(x)} — déposé le ${new Date(x.le).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</option>`).join("")}<option value=""${ref ? "" : " selected"}>aucun</option></select></label>
+      <input id="vs-mail-objet" aria-label="Objet du mail" style="flex:1;min-width:160px">
+    </div>
+    <div class="dash-ligne" style="margin-top:10px">
+      <button class="vs-bouton" style="margin-left:0" onclick="copierMailVS(this)">Copier le mail</button>
+      <button class="vs-bouton discret" onclick="copierObjetVS(this)">Copier l'objet</button>
+      <button class="vs-bouton discret" onclick="exporterToutVS(this)">⬇ Excel à joindre</button>
+    </div>
+    <div id="vs-mail-alerte" class="compte-produits"></div>
+    <div id="vs-mail" contenteditable="true" spellcheck="false" style="background:#fff;color:#222;border-radius:10px;padding:18px 22px;margin-top:12px;overflow-x:auto;outline:none">Rédaction…</div>`);
+  fond.classList.add("vs-fenetre");
+  fond.querySelector(".boite").style.maxWidth = "960px";
+  dessinerMailVS();
+}
+
+async function dessinerMailVS() {
+  const zone = document.getElementById("vs-mail"), d = VS.depots.find(x => x.id === VS.choisi); if (!zone || !d) return;
+  const ref = VS.depots.find(x => x.id === Number(document.getElementById("vs-mail-ref").value)) || null;
+  const tour = VS.mailTour = (VS.mailTour || 0) + 1;
+  zone.textContent = "Rédaction…";
+  try {
+    const detailRef = ref ? await apiTout(`/rest/v1/vs_detail?select=nature,marque,pieces,valeur&depot_id=eq.${ref.id}&order=nature,reference,marque`) : [];
+    if (tour !== VS.mailTour || !zone.isConnected) return;      // un autre choix a été fait entre-temps
+    const mail = composerMailVS(d, VS.detail, ref, detailRef);
+    zone.innerHTML = mail.html; document.getElementById("vs-mail-objet").value = mail.objet;
+    // le détail lu doit redonner les totaux du dépôt, sinon les marques du mail seraient fausses
+    const faux = [[d, VS.detail], [ref, detailRef]].filter(([x, l]) => x && Math.abs(l.reduce((a, y) => a + Number(y.pieces), 0) - vsTotal(vsTotaux(x)).pieces) > 1);
+    document.getElementById("vs-mail-alerte").textContent = faux.length ? `⚠️ Le détail par marque du ${faux.map(([x]) => vsDate(x)).join(" et du ")} ne redonne pas le total : vérifiez avant d'envoyer.` : "";
+  } catch (err) { zone.textContent = "Mail impossible : " + (err.donnees?.message || err.message || err); }
+}
+
+async function copierMailVS(btn) {
+  const zone = document.getElementById("vs-mail"), libelle = "Copier le mail";
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([zone.innerHTML], { type: "text/html" }), "text/plain": new Blob([zone.innerText], { type: "text/plain" }) })]);
+  } catch (e) {      // navigateur sans copie riche : sélection + copie classique
+    const s = getSelection(), r = document.createRange(); r.selectNodeContents(zone); s.removeAllRanges(); s.addRange(r);
+    if (!document.execCommand("copy")) { alert("Copie refusée par le navigateur : le mail est sélectionné, faites Cmd+C."); return; }
+    s.removeAllRanges();
+  }
+  btn.textContent = "✓ Copié, collez-le dans Gmail"; setTimeout(() => { btn.textContent = libelle; }, 3500);
+}
+
+async function copierObjetVS(btn) {
+  const c = document.getElementById("vs-mail-objet");
+  try { await navigator.clipboard.writeText(c.value); } catch (e) { c.select(); document.execCommand("copy"); }
+  btn.textContent = "✓ Objet copié"; setTimeout(() => { btn.textContent = "Copier l'objet"; }, 2500);
 }
 
 async function exporterValeurStock() {
