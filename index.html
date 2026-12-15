@@ -1368,6 +1368,7 @@
   .vs-cartes-total { grid-template-columns: 1fr; margin-bottom: 12px; }
   .vs-cartes-total .vs-carte { padding: 20px 24px; border: 1px solid #f2751f55; }
   .vs-cartes-total .vs-carte-txt b { font-size: 40px; }
+  @media (min-width: 1250px) { .vs-cartes-natures { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   @media (max-width: 760px) { .vs-cartes { grid-template-columns: 1fr; } }
   .vs-carte { display: flex; align-items: center; gap: 16px; background: #1c1c1c; border: 1px solid #262626; border-radius: 16px; padding: 18px 20px; color: #fff; font: inherit; text-align: left; cursor: pointer; transition: background .15s, transform .15s; }
   .vs-carte:hover { background: #242424; border-color: #f2751f; transform: translateY(-1px); }
@@ -11728,7 +11729,9 @@ function exporterNonLivrable() {
    - BL libéré = les lignes de non livrable libérées (registre nl_bascules, même si le BL est ensuite annulé dans Fastmag),
      suivies à part du picking. Le stock déjà présent se vend d'abord : le libéré ne baisse que quand le stock du
      code-barres passe sous la quantité libérée.
-   - Picking = le disponible FTK restant, saisons 26 et suivantes. Valeurs au prix d'achat des fiches produits. */
+   - Picking = le disponible FTK restant, saisons 26 et suivantes. Valeurs au prix d'achat des fiches produits.
+   - Bloqué (15/12/2026) = les pièces FT2 bloquées dans le WMS (inventaire en cours, défectueux, autres) : toujours dans
+     l'entrepôt, donc comptées. Sauf RUP (rupture) et B4 (manquant) : l'entrepôt ne les trouve pas, elles restent hors valeur. */
 const VS_NATURES = [
   ["WEB", "Stock web", "#f4f4f4"],
   ["PICKING", "Stock picking", "#f2751f"],
@@ -11736,10 +11739,21 @@ const VS_NATURES = [
   ["PREPARATION", "Stock en préparation", "#9b9b9b"],
   ["NON_LIVRABLE", "Non livrable", "#b04a12"],
   ["TRANSIT", "Stock en transit", "#5f5f5f"],
+  ["BLOQUE", "Bloqué (web)", "#6f8fa8"],
 ];
 const VS_JOURS_TRANSIT = 7;   // une réception compte en transit pendant 7 jours après sa date de réception
-const VS_SOUS_TRANSIT = { TRANSIT_FOURNISSEUR: "réceptions fournisseur pas encore arrivées", TRANSIT_RECU: "reçu depuis moins de 7 jours" };
-const vsNature = n => n.startsWith("TRANSIT") ? "TRANSIT" : n;
+const VS_SOUS = {
+  TRANSIT: { TRANSIT_FOURNISSEUR: "réceptions fournisseur pas encore arrivées", TRANSIT_RECU: "reçu depuis moins de 7 jours" },
+  BLOQUE: { BLOQUE_INVENTAIRE: "inventaire en cours", BLOQUE_DEFECTUEUX: "défectueux", BLOQUE_AUTRE: "autres blocages" },
+};
+const VS_SOUS_LIB = Object.assign({}, ...Object.values(VS_SOUS));
+const vsNature = n => n.startsWith("TRANSIT") ? "TRANSIT" : n.startsWith("BLOQUE") ? "BLOQUE" : n;
+const vsNatureBloque = code => code === "INV" ? "BLOQUE_INVENTAIRE" : code === "DEF" ? "BLOQUE_DEFECTUEUX" : "BLOQUE_AUTRE";
+const VS_BLOCAGES_ABSENTS = ["RUP", "B4"];   // pièces introuvables dans l'entrepôt
+// les dépôts d'avant le 15/12/2026 ne comptaient pas le bloqué : on compare alors les totaux sans lui
+const vsCompteBloque = d => Object.keys(d?.totaux || {}).some(n => n.startsWith("BLOQUE"));
+const vsComparable = (d, avant, t) => vsTotal(t).valeur - (avant && vsCompteBloque(d) && !vsCompteBloque(avant) ? t.BLOQUE.valeur : 0);
+const vsNoteBloque = (d, avant) => avant && vsCompteBloque(d) && !vsCompteBloque(avant) ? " (hors bloqué, pas compté à cette date)" : "";
 const VS_ROLES = [
   ["ftk", "Stock FTK (WMS)", "FTK_StocksDetail"],
   ["ft2", "Stock FT2 — web (WMS)", "FT2_StocksDetail"],
@@ -11765,6 +11779,7 @@ const VS_ICONES = {
   PREPARATION: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
   NON_LIVRABLE: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>',
   BL_LIBERE: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 7.5-2"/>',
+  BLOQUE: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   TRANSIT: '<path d="M2 7h11v9H2zM13 10h4l3 3v3h-7z"/><circle cx="6" cy="18" r="2"/><circle cx="16" cy="18" r="2"/>',
 };
 const vsIcone = (k, c) => `<span class="vs-ic" style="color:${c};background:${c}22"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${VS_ICONES[k]}</svg></span>`;
@@ -11907,14 +11922,15 @@ function dessinerValeurStock() {
   const i = VS.depots.findIndex(d => d.id === VS.choisi), d = VS.depots[i], avant = VS.depots[i - 1];
   const t = vsTotaux(d), tp = avant ? vsTotaux(avant) : null, tot = vsTotal(t), totp = tp ? vsTotal(tp) : null;
   const ecart = (v, p) => p == null ? "" : `<em class="${v >= p ? "hausse" : "baisse"}">${v >= p ? "▲" : "▼"} ${vsK(Math.abs(v - p))}</em>`;
+  const sansBloque = !!vsNoteBloque(d, avant);
   const carte = (k, lib, v, p, c, clic) => `<button class="vs-carte" onclick="${clic}" title="Voir le détail">${vsIcone(k, c)}
-      <span class="vs-carte-txt"><b>${vsK(v.valeur)}</b><span>${lib}</span><small>${dashNb(v.pieces)} pièces ${ecart(v.valeur, p?.valeur)}</small></span></button>`;
+      <span class="vs-carte-txt"><b>${vsK(v.valeur)}</b><span>${lib}</span><small>${dashNb(v.pieces)} pièces ${ecart(k === "TOTAL" ? vsComparable(d, avant, t) : v.valeur, k === "BLOQUE" && sansBloque ? null : p?.valeur)}</small></span></button>`;
   corps.innerHTML = `
     <div class="vs-cartes vs-cartes-total">${carte("TOTAL", "Valeur totale du stock", tot, totp, "#f2751f", "ouvrirNatureVS(null)")}</div>
-    <div class="vs-cartes">
+    <div class="vs-cartes vs-cartes-natures">
       ${VS_NATURES.map(([k, lib, c]) => carte(k, lib, t[k], tp?.[k], c, `ouvrirNatureVS('${k}')`)).join("")}
     </div>
-    <div class="vs-sous" style="margin:8px 2px 0">Stock du ${vsDate(d)} · déposé le ${new Date(d.le).toLocaleString("fr-FR")} par ${echapperHTML(d.par_email || "")}${avant ? ` · écarts comparés au ${vsDate(avant)}` : ""}${controlesVS(d.controles).replace(/<[^>]+>/g, " ")}</div>
+    <div class="vs-sous" style="margin:8px 2px 0">Stock du ${vsDate(d)} · déposé le ${new Date(d.le).toLocaleString("fr-FR")} par ${echapperHTML(d.par_email || "")}${avant ? ` · écarts comparés au ${vsDate(avant)}${vsNoteBloque(d, avant)}` : ""}${controlesVS(d.controles).replace(/<[^>]+>/g, " ")}</div>
     <div class="vs-deux">
       <div class="vs-panneau"><div class="vs-titre">Évolution de la valeur par nature</div>${graphiqueVS()}</div>
       <div class="vs-colonne">
@@ -12014,7 +12030,7 @@ function dessinerFenetreVS() {
       && (!q || [x.reference, x.designation].some(v => String(v || "").toLowerCase().includes(q.toLowerCase()))))
     .sort((a, b) => b.valeur - a.valeur);
   const tot = L.reduce((a, x) => ({ p: a.p + Number(x.pieces), v: a.v + Number(x.valeur) }), { p: 0, v: 0 });
-  const sous = nature === "TRANSIT" ? Object.entries(VS_SOUS_TRANSIT).map(([k, l]) => {
+  const sous = VS_SOUS[nature] ? Object.entries(VS_SOUS[nature]).map(([k, l]) => {
       const s = VS.detail.filter(x => x.nature === k).reduce((a, x) => ({ p: a.p + Number(x.pieces), v: a.v + Number(x.valeur) }), { p: 0, v: 0 });
       return `<div>${l} : <b>${eur(s.v)}</b> · ${dashNb(s.p)} p.</div>`; }).join("") : "";
   zone.innerHTML = `${sous ? `<div class="compte-produits" style="margin-top:10px">${sous}</div>` : ""}
@@ -12024,10 +12040,10 @@ function dessinerFenetreVS() {
       <input type="search" placeholder="Référence ou désignation…" value="${echapperHTML(q)}" oninput="VS.fen.q=this.value; dessinerFenetreVS()">
       <span class="compte-produits" style="margin:0"><b>${eur(tot.v)}</b> · ${dashNb(tot.p)} pièces · ${dashNb(L.length)} lignes</span>
     </div>
-    <table><thead><tr><th>Référence</th><th>Marque</th><th>Désignation</th><th>Saison</th>${!nature || nature === "TRANSIT" ? "<th>Nature</th>" : ""}<th>Pièces</th><th>Valeur PA</th></tr></thead>
+    <table><thead><tr><th>Référence</th><th>Marque</th><th>Désignation</th><th>Saison</th>${!nature || VS_SOUS[nature] ? "<th>Nature</th>" : ""}<th>Pièces</th><th>Valeur PA</th></tr></thead>
     <tbody>${L.slice(0, 400).map(x => `<tr><td>${echapperHTML(x.reference)}</td><td style="text-align:left">${echapperHTML(x.marque || "")}</td>
       <td style="text-align:left">${echapperHTML(x.designation || "")}</td><td style="text-align:left">${echapperHTML(x.saison || "")}</td>
-      ${!nature || nature === "TRANSIT" ? `<td style="text-align:left">${VS_SOUS_TRANSIT[x.nature] || (VS_NATURES.find(([k]) => k === x.nature) || [, x.nature])[1]}</td>` : ""}
+      ${!nature || VS_SOUS[nature] ? `<td style="text-align:left">${(!nature && x.nature.startsWith("BLOQUE") ? "Bloqué : " : "") + (VS_SOUS_LIB[x.nature] || "") || (VS_NATURES.find(([k]) => k === x.nature) || [, x.nature])[1]}</td>` : ""}
       <td>${dashNb(x.pieces)}</td><td>${eur(Number(x.valeur))}</td></tr>`).join("")}</tbody></table>
     ${L.length > 400 ? `<div class="compte-produits" style="margin-top:6px">… ${dashNb(L.length - 400)} autres lignes : filtrez ou exportez le dépôt.</div>` : ""}`;
 }
@@ -12037,6 +12053,7 @@ function controlesVS(c) {
   const l = [];
   if (Number(c.pieces_sans_prix)) l.push(`${dashNb(c.pieces_sans_prix)} pièces sans prix d'achat (à 0 €)`);
   if (Number(c.nl_introuvable)) l.push(`${dashNb(c.nl_introuvable)} pièces non livrables introuvables dans FTK (non comptées)`);
+  if (Number(c.bloque_introuvable)) l.push(`${dashNb(c.bloque_introuvable)} pièces web en rupture ou manquantes (non comptées)`);
   if (Number(c.lignes_doublons)) l.push(`${dashNb(c.lignes_doublons)} lignes FTK en double ignorées`);
   if (Number(c.libere_total)) l.push(`BL libérés : ${dashNb(c.libere_total)} pièces libérées au total, ${dashNb(c.libere_total - c.libere_ecoule)} encore en stock, ${dashNb(c.libere_ecoule)} écoulées`);
   return l.length ? ` · Contrôles : ${l.join(" · ")}` : "";
@@ -12063,7 +12080,7 @@ async function supprimerDepotVS(id) {
    Les dépôts enregistrés avant le 20/11/2026 n'ont pas ce détail. */
 async function feuilleTaillesVS(depotId) {
   const r2 = n => Math.round(Number(n) * 100) / 100;
-  const libNature = n => (VS_NATURES.find(([k]) => k === vsNature(n)) || [, n])[1] + (VS_SOUS_TRANSIT[n] ? " — " + VS_SOUS_TRANSIT[n] : "");
+  const libNature = n => (VS_NATURES.find(([k]) => k === vsNature(n)) || [, n])[1] + (VS_SOUS_LIB[n] ? " — " + VS_SOUS_LIB[n] : "");
   const L = await apiTout(`/rest/v1/vs_detail_tailles?select=nature,reference,taille,pieces,valeur&depot_id=eq.${depotId}&order=nature,reference,taille`).catch(() => []) || [];
   if (!L.length) return { nom: "Détail par taille", gras: [0], largeurs: [90], lignes: [
     ["Ce dépôt a été enregistré avant l'ajout des tailles : redéposez les fichiers du jour pour obtenir le détail par taille."]] };
@@ -12086,9 +12103,9 @@ async function exporterToutVS(btn) {
   if (btn) btn.disabled = true;
   try {
     const r2 = n => Math.round(Number(n) * 100) / 100;
-    const libNature = n => (VS_NATURES.find(([k]) => k === vsNature(n)) || [, n])[1] + (VS_SOUS_TRANSIT[n] ? " — " + VS_SOUS_TRANSIT[n] : "");
+    const libNature = n => (VS_NATURES.find(([k]) => k === vsNature(n)) || [, n])[1] + (VS_SOUS_LIB[n] ? " — " + VS_SOUS_LIB[n] : "");
     const t = vsTotaux(d), tot = vsTotal(t);
-    const sousTransit = Object.entries(VS_SOUS_TRANSIT).map(([k, l]) => {
+    const sousNature = k0 => Object.entries(VS_SOUS[k0] || {}).map(([k, l]) => {
       const v = (d.totaux || {})[k] || { pieces: 0, valeur: 0 };
       return ["   dont " + l, Number(v.pieces), r2(v.valeur)]; });
     const parMarque = [];
@@ -12100,7 +12117,7 @@ async function exporterToutVS(btn) {
         [`par ${d.par_email || ""}`], [],
         ["Nature", "Pièces", "Valeur PA", "Part"],
         ...VS_NATURES.flatMap(([k, lib]) => [[lib, t[k].pieces, r2(t[k].valeur), tot.valeur ? r2(100 * t[k].valeur / tot.valeur) + " %" : ""],
-                                             ...(k === "TRANSIT" ? sousTransit : [])]),
+                                             ...sousNature(k)]),
         ["Total", tot.pieces, r2(tot.valeur), "100 %"], [],
         ["Contrôles"],
         ["Pièces sans prix d'achat (comptées à 0 €)", Number(d.controles?.pieces_sans_prix || 0)],
@@ -12151,16 +12168,17 @@ function svgRapportVS() {
   // en-tête
   s += `<text x="${M}" y="${y + 30}" font-size="30" font-weight="800" fill="#fff" ${police}>VALEUR DU STOCK</text>
         <text x="${W - M}" y="${y + 18}" font-size="15" fill="#a3a3a3" text-anchor="end" ${police}>Stock du ${vsDate(d)}</text>
-        <text x="${W - M}" y="${y + 38}" font-size="13" fill="#6f6f6f" text-anchor="end" ${police}>${avant ? `écarts comparés au ${vsDate(avant)}` : ""}</text>`;
+        <text x="${W - M}" y="${y + 38}" font-size="13" fill="#6f6f6f" text-anchor="end" ${police}>${avant ? `écarts comparés au ${vsDate(avant)}${vsNoteBloque(d, avant)}` : ""}</text>`;
   y += 56;
   // carte du total
   s += `<rect x="${M}" y="${y}" width="${W - 2 * M}" height="104" rx="16" fill="#1c1c1c" stroke="#f2751f88"/>
         <text x="${M + 28}" y="${y + 60}" font-size="46" font-weight="800" fill="#fff" ${police}>${e(vsK(tot.valeur))}</text>
         <text x="${M + 28}" y="${y + 86}" font-size="15" fill="#e4e4e4" ${police}>Valeur totale du stock · ${dashNb(tot.pieces)} pièces
-          <tspan fill="${coulEcart(tot.valeur, totp?.valeur)}" font-weight="700">  ${e(ecart(tot.valeur, totp?.valeur))}</tspan></text>`;
+          <tspan fill="${coulEcart(vsComparable(d, avant, t), totp?.valeur)}" font-weight="700">  ${e(ecart(vsComparable(d, avant, t), totp?.valeur))}</tspan></text>`;
   y += 104 + 14;
-  // 6 natures, 2 lignes de 3
+  // les natures, par lignes de 3
   const lc = (W - 2 * M - 2 * 14) / 3;
+  const pv = k => k === "BLOQUE" && vsNoteBloque(d, avant) ? null : tp?.[k]?.valeur, rangs = Math.ceil(VS_NATURES.length / 3);
   VS_NATURES.forEach(([k, lib, c], n) => {
     const x = M + (n % 3) * (lc + 14), yy = y + Math.floor(n / 3) * (92 + 14);
     s += `<rect x="${x}" y="${yy}" width="${lc}" height="92" rx="14" fill="#1c1c1c" stroke="#262626"/>
@@ -12168,16 +12186,16 @@ function svgRapportVS() {
           <text x="${x + 44}" y="${yy + 36}" font-size="15" fill="#e4e4e4" ${police}>${e(lib)}</text>
           <text x="${x + 20}" y="${yy + 68}" font-size="28" font-weight="800" fill="#fff" ${police}>${e(vsK(t[k].valeur))}</text>
           <text x="${x + lc - 20}" y="${yy + 68}" font-size="13" fill="#8c8c8c" text-anchor="end" ${police}>${dashNb(t[k].pieces)} p.
-            <tspan fill="${coulEcart(t[k].valeur, tp?.[k]?.valeur)}" font-weight="700"> ${e(ecart(t[k].valeur, tp?.[k]?.valeur))}</tspan></text>`;
+            <tspan fill="${coulEcart(t[k].valeur, pv(k))}" font-weight="700"> ${e(ecart(t[k].valeur, pv(k)))}</tspan></text>`;
   });
-  y += 2 * 92 + 14 + 18;
+  y += rangs * 92 + (rangs - 1) * 14 + 18;
   // évolution (le même graphique que la page) + répartition
   const lg = 720, ld = W - 2 * M - lg - 14, hh = 330;
   s += `<rect x="${M}" y="${y}" width="${lg}" height="${hh}" rx="16" fill="#181818"/>
         <text x="${M + 18}" y="${y + 28}" font-size="15" font-weight="700" fill="#fff" ${police}>Évolution de la valeur par nature</text>
         <svg x="${M + 10}" y="${y + 40}" width="${lg - 20}" height="${hh - 60}" viewBox="0 0 640 300" ${police}>${graphiqueVS().match(/<svg[^>]*>([\s\S]*?)<\/svg>/)[1]}</svg>`;
   let lx = M + 18, ly = y + hh - 12;
-  for (const [, lib, c] of VS_NATURES) { s += `<rect x="${lx}" y="${ly - 10}" width="10" height="10" rx="2" fill="${c}"/><text x="${lx + 14}" y="${ly}" font-size="11.5" fill="#e4e4e4" ${police}>${e(lib)}</text>`; lx += 24 + lib.length * 6.4; }
+  for (const [, lib, c] of VS_NATURES) { s += `<rect x="${lx}" y="${ly - 10}" width="10" height="10" rx="2" fill="${c}"/><text x="${lx + 14}" y="${ly}" font-size="11.5" fill="#e4e4e4" ${police}>${e(lib)}</text>`; lx += 21 + lib.length * 5.9; }
   const rx = M + lg + 14;
   s += `<rect x="${rx}" y="${y}" width="${ld}" height="${hh}" rx="16" fill="#181818"/>
         <text x="${rx + 18}" y="${y + 28}" font-size="15" font-weight="700" fill="#fff" ${police}>Répartition au ${vsDate(d)}</text>`;
@@ -12254,7 +12272,7 @@ async function exporterValeurStock() {
     { nom: "Détail", gras: [0], largeurs: [40, 20, 16, 36, 10, 10, 12], lignes: [
       ["Nature", "Référence", "Marque", "Désignation", "Saison", "Pièces", "Valeur PA"],
       ...[...VS.detail].sort((a, b) => a.nature.localeCompare(b.nature) || b.valeur - a.valeur)
-        .map(x => [(VS_NATURES.find(([k]) => k === vsNature(x.nature)) || [, x.nature])[1] + (VS_SOUS_TRANSIT[x.nature] ? " — " + VS_SOUS_TRANSIT[x.nature] : ""),
+        .map(x => [(VS_NATURES.find(([k]) => k === vsNature(x.nature)) || [, x.nature])[1] + (VS_SOUS_LIB[x.nature] ? " — " + VS_SOUS_LIB[x.nature] : ""),
           x.reference, x.marque, x.designation, x.saison, Number(x.pieces), r2(x.valeur)])] },
     await feuilleTaillesVS(d.id),
   ]);
@@ -12290,7 +12308,7 @@ const vsCle = c => { c = String(c || "").trim(); return c.startsWith("#") ? c : 
 const VS_ALIAS = { "Date du stock": "Date stock", "Zone d'adresse": "Zone", "Adresse de stockage": "Adresse stockage",
   "Allocation automatique": "Allocation", "N° de réception": "Numéro de réception", "N° de ligne": "Numéro de ligne" };
 const VS_COLONNES = {
-  stock: ["Référence", "Date stock", "Zone", "Qté totale", "Qté disponible", "Qté réservée", "Qté allouée", "Libellé", "Complément 2", "Complément 3"],
+  stock: ["Référence", "Date stock", "Zone", "Qté totale", "Qté disponible", "Qté réservée", "Qté allouée", "Qté bloquée", "Code blocage", "Libellé", "Complément 2", "Complément 3"],
   receptions: ["Numéro de réception", "Date de réception", "Code barre article", "Qté commandée", "Qté réceptionnée", "CA2", "CA3", "Description article"],
 };
 const vsManque = (t, liste) => { const m = liste.filter(c => !(c in t.i)); return m.length ? `colonnes introuvables : ${m.join(", ")}` : null; };
@@ -12364,7 +12382,7 @@ async function calculerDepotVS(btn) {
     for (const [n, v] of Object.entries(c.totaux)) { t[vsNature(n)].pieces += v.pieces; t[vsNature(n)].valeur += v.valeur; }
     const tot = vsTotal(t);
     res.innerHTML = `<table class="tb-table"><thead><tr><th>Nature</th><th class="num">Pièces</th><th class="num">Valeur PA</th></tr></thead><tbody>
-      ${VS_NATURES.map(([k, lib]) => `<tr><td>${lib}${k === "TRANSIT" ? `<div class="sous">${Object.entries(VS_SOUS_TRANSIT).map(([s, l]) => `${l} : ${dashNb(c.totaux[s]?.pieces || 0)} p. · ${eur(c.totaux[s]?.valeur || 0)}`).join("<br>")}</div>` : ""}</td>
+      ${VS_NATURES.map(([k, lib]) => `<tr><td>${lib}${VS_SOUS[k] ? `<div class="sous">${Object.entries(VS_SOUS[k]).map(([s, l]) => `${l} : ${dashNb(c.totaux[s]?.pieces || 0)} p. · ${eur(c.totaux[s]?.valeur || 0)}`).join("<br>")}</div>` : ""}</td>
         <td class="num">${dashNb(t[k].pieces)}</td><td class="num">${eur(t[k].valeur)}</td></tr>`).join("")}
       <tr class="tb-total"><td>Valorisation globale</td><td class="num">${dashNb(tot.pieces)}</td><td class="num">${eur(tot.valeur)}</td></tr></tbody></table>
       <div class="compte-produits" style="margin-top:8px">Contrôle : ${dashNb(c.controles.pieces_physiques)} pièces dans les fichiers, ${dashNb(tot.pieces)} réparties
@@ -12432,13 +12450,18 @@ async function calculValeurStock() {
     dt.pieces += q; dt.valeur += q * x.pa; detailTailles.set(kt, dt);
     const t = totaux[nature] || (totaux[nature] = { pieces: 0, valeur: 0 }); t.pieces += q; t.valeur += q * x.pa;
   };
-  let physiques = 0, piecesFt2 = 0;
+  let physiques = 0, piecesFt2 = 0, bloqueIntrouvable = 0;
   // 1. web : FT2 disponible
   { const t = F.ft2.table;
     // comme pour FTK : ni expédition, ni réception, ni chariot (l'export complet les contient, l'export court non)
     for (const l of t.lignes) { if (!vsZoneDispo(t.get(l, "Zone"))) continue;
       const q = vsNombre(t.get(l, "Qté disponible")); physiques += q; piecesFt2 += q;
-      ajouter("WEB", info(t.get(l, "Référence"), null, t.get(l, "Complément 3"), t.get(l, "Libellé"), "Complément 1" in t.i ? t.get(l, "Complément 1") : ""), q); } }
+      const x = info(t.get(l, "Référence"), null, t.get(l, "Complément 3"), t.get(l, "Libellé"), "Complément 1" in t.i ? t.get(l, "Complément 1") : "");
+      ajouter("WEB", x, q);
+      // les pièces bloquées (inventaire, défectueux…) sont toujours là : comptées à part ; rupture et manquant, non
+      const b = vsNombre(t.get(l, "Qté bloquée")), code = t.get(l, "Code blocage").toUpperCase();
+      if (b > 0 && VS_BLOCAGES_ABSENTS.includes(code)) bloqueIntrouvable += b;
+      else if (b > 0) { physiques += b; ajouter(vsNatureBloque(code), x, b); } } }
   // 2. FTK : disponible (zone « Disponible a la vente ») et préparation, par code-barres
   const dispo = new Map(), prep = new Map(), repli = new Map(); let doublons = 0;
   { const t = F.ftk.table, vues = new Set();
@@ -12511,7 +12534,7 @@ async function calculValeurStock() {
   const dateStock = (F.ftk.table.date || "").match(/^(\d{2})\/(\d{2})\/(\d{4})/);
   return { detail: [...detail.values()], detailTailles: [...detailTailles.values()], totaux, nlFichier,
     date_stock: dateStock ? `${dateStock[3]}-${dateStock[2]}-${dateStock[1]}` : null,
-    controles: { pieces_physiques: physiques, pieces_sans_prix: sansPrix, nl_introuvable: nlIntrouvable, lignes_doublons: doublons,
+    controles: { pieces_physiques: physiques, pieces_sans_prix: sansPrix, nl_introuvable: nlIntrouvable, bloque_introuvable: bloqueIntrouvable, lignes_doublons: doublons,
                  libere_total: [...libereParCode.values()].reduce((a, b) => a + b, 0), libere_ecoule: libereEcoule, liberes,
                  receptions_anciennes: recuesAnciennes, receptions_deja_commandees: recuesCommandees, jours_transit: VS_JOURS_TRANSIT,
                  pieces_ft2: piecesFt2, fiches: F.fiches.table.lignes.length } };
