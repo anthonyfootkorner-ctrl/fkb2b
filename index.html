@@ -1420,6 +1420,13 @@
   #vs-depot .vs-panneau { border: 1px solid #f2751f; margin-bottom: 14px; }
   #vue-valeur-stock.lecture-seule .vs-gerer { display: none !important; }
   .nl-alerte { border: 1px solid #f2751f; margin-bottom: 14px; }
+  .vs-croise { overflow-x: auto; margin-top: 6px; }
+  .vs-croise table { width: max-content; min-width: 100%; overflow: visible; }
+  #vue-valeur-stock .tb-total td { background: #232323; border-top-color: #5f5f5f; color: #fff; font-weight: 700; }
+  .vs-croise th { white-space: normal; max-width: 96px; min-width: 70px; vertical-align: bottom; }
+  .vs-croise td { white-space: nowrap; }
+  .vs-croise th:first-child, .vs-croise td:first-child { position: sticky; left: 0; background: #181818; z-index: 1; min-width: 120px; text-align: left; }
+  .vs-croise .vide { color: #555; }
   .vs-sous-bloc { padding: 12px 0 6px; border-top: 1px solid #262626; }
   .vs-sous-bloc:first-of-type { border-top: 0; padding-top: 2px; }
   .vs-sous-titre { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #fff; margin-bottom: 4px; }
@@ -11845,6 +11852,46 @@ function lignesEcoulementVS() {
   });
 }
 
+/* Les trois tableaux marque × magasin (valeur au prix d'achat) : libéré total, écoulé, restant.
+   Mêmes lignes et mêmes colonnes dans les trois, du plus gros libéré au plus petit. */
+const VS_CROISES = [["libere", "Libéré total"], ["ecoule", "Écoulé"], ["stock", "Restant"]];
+function croisesEcoulementVS(L) {
+  const mag = new Map(), mar = new Map(), cases = {};
+  for (const [k] of VS_CROISES) cases[k] = new Map();
+  for (const x of L) {
+    const c = x.client || "—", m = x.marque || "—", v = x.libere * x.pa;
+    mag.set(c, (mag.get(c) || 0) + v); mar.set(m, (mar.get(m) || 0) + v);
+    for (const [k] of VS_CROISES) { const cle = m + "|" + c; cases[k].set(cle, (cases[k].get(cle) || 0) + (x[k] || 0) * x.pa); }
+  }
+  const tri = m => [...m].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  const magasins = tri(mag), marques = tri(mar);
+  const val = (k, m, c) => cases[k].get(m + "|" + c) || 0;
+  return { magasins, marques, val,
+    ligne: (k, m) => magasins.reduce((a, c) => a + val(k, m, c), 0),
+    colonne: (k, c) => marques.reduce((a, m) => a + val(k, m, c), 0),
+    total: k => marques.reduce((a, m) => a + magasins.reduce((b, c) => b + val(k, m, c), 0), 0) };
+}
+
+function tableauxCroisesVS(L) {
+  const C = croisesEcoulementVS(L), n = v => Math.round(v) ? dashNb(Math.round(v)) : `<span class="vide">–</span>`;
+  return `<div class="vs-titre" style="margin-top:20px">Par marque et par magasin
+      <button class="vs-bouton discret" style="margin-left:auto" onclick="exporterCroisesVS()">⬇ Exporter les 3 tableaux (Excel)</button></div>
+    <div class="vs-sous">Valeur au prix d'achat, en euros.${L.some(x => x.stock == null) ? " Les libérations faites depuis le dernier dépôt comptent dans le libéré, pas encore dans l'écoulé ni le restant." : " Libéré total = écoulé + restant."}</div>
+    ${VS_CROISES.map(([k, lib]) => `<div class="vs-sous-titre" style="margin-top:14px"><i style="background:#f6a46a"></i>${lib}<span>${eur(C.total(k))}</span></div>
+      <div class="vs-croise"><table class="tb-table"><thead><tr><th>Marque</th><th class="num">Total</th>${C.magasins.map(c => `<th class="num">${echapperHTML(c)}</th>`).join("")}</tr></thead>
+      <tbody>${C.marques.map(m => `<tr><td>${echapperHTML(m)}</td><td class="num"><b>${n(C.ligne(k, m))}</b></td>${C.magasins.map(c => `<td class="num">${n(C.val(k, m, c))}</td>`).join("")}</tr>`).join("")}
+      <tr class="tb-total"><td>Total</td><td class="num">${n(C.total(k))}</td>${C.magasins.map(c => `<td class="num">${n(C.colonne(k, c))}</td>`).join("")}</tr></tbody></table></div>`).join("")}`;
+}
+
+function exporterCroisesVS() {
+  const C = croisesEcoulementVS(lignesEcoulementVS()), d = VS.depots[VS.depots.length - 1], r2 = v => Math.round(v * 100) / 100;
+  telechargerXlsx(`FKB2B_bl_liberes_${d?.date_stock || ""}.xlsx`, VS_CROISES.map(([k, lib]) => ({
+    nom: lib, gras: [0, C.marques.length + 1], figer: 1, largeurs: [20, 14, ...C.magasins.map(() => 16)], lignes: [
+      [`${lib} (€ PA)`, "Total", ...C.magasins],
+      ...C.marques.map(m => [m, r2(C.ligne(k, m)), ...C.magasins.map(c => r2(C.val(k, m, c)))]),
+      ["Total", r2(C.total(k)), ...C.magasins.map(c => r2(C.colonne(k, c)))]] })));
+}
+
 function dessinerEcoulementVS() {
   const zone = document.getElementById("vs-ecoulement"); if (!zone) return;
   const L = lignesEcoulementVS();
@@ -11890,6 +11937,8 @@ function dessinerEcoulementVS() {
       <div>${courbe}</div>
     </div>
     ${L.length > connus.length ? `<div class="vs-sous" style="margin-top:6px">${dashNb(L.length - connus.length)} libération(s) postérieure(s) au dernier dépôt : leur écoulement sera connu au prochain dépôt.</div>` : ""}
+    ${tableauxCroisesVS(L)}
+    <div class="vs-titre" style="margin-top:20px">Détail ligne par ligne</div>
     <div style="max-height:420px;overflow:auto;margin-top:10px"><table class="tb-table"><thead><tr><th>Libéré le</th><th>BL</th><th>Client</th><th>Référence</th>
       <th>Désignation</th><th>Taille</th><th class="num">Libéré</th><th class="num">En stock</th><th class="num">Écoulé</th><th class="num">%</th><th class="num">Jours</th></tr></thead>
     <tbody>${T.map(x => `<tr><td>${new Date(x.le).toLocaleDateString("fr-FR")}</td><td>${echapperHTML(x.bl)}</td><td class="lib">${echapperHTML(x.client || "")}</td>
