@@ -1350,7 +1350,7 @@
                text-underline-offset: 2px; }
   .dash-lien:hover { color: var(--accent); }
   /* ---- Valeur du stock : tableau de bord sombre ---- */
-  #vue-valeur-stock { background: #0e0e0e; color: #fff; min-height: 100vh; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) { background: #0e0e0e; color: #fff; min-height: 100vh; }
   .vs-sombre { padding: 20px 22px 48px; max-width: 1400px; margin: 0 auto; }
   .vs-tete { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
   .vs-tete h1 { margin: 0; font-size: 30px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; color: #fff; }
@@ -1403,26 +1403,26 @@
   .vs-marque b { color: #fff; text-align: right; } .vs-marque small { color: #8c8c8c; text-align: right; }
   .vs-marque > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vs-jauge { height: 9px; background: #2b2b2b; border-radius: 999px; overflow: hidden; } .vs-jauge i { display: block; height: 100%; border-radius: 999px; }
-  #vue-valeur-stock .tb-table { background: transparent; border-color: #2b2b2b; color: #ececec; }
-  #vue-valeur-stock .tb-table th { background: #232323; color: #a3a3a3; }
-  #vue-valeur-stock .tb-table td { border-top-color: #2b2b2b; }
-  #vue-valeur-stock .tb-table td.num small, #vue-valeur-stock .tb-table .sous { color: #8c8c8c; }
-  #vue-valeur-stock .tb-table tr.on td { background: #2a2a2a; }
-  #vue-valeur-stock .tb-table tr.tb-total td { background: #232323; border-top-color: #fff; }
-  #vue-valeur-stock .dash-kpi { background: #232323; color: #fff; border: 0; }
-  #vue-valeur-stock .dash-kpi span { color: #a3a3a3; }
-  #vue-valeur-stock .dash-section { margin: 14px 0 0; }
-  #vue-valeur-stock .dash-section > h3 { color: #fff; }
-  #vue-valeur-stock .compte-produits, #vue-valeur-stock .dash-vide { color: #a3a3a3; }
-  #vue-valeur-stock summary { color: #ececec; cursor: pointer; }
-  #vue-valeur-stock input[type=search], #vue-valeur-stock input[type=file] { color: #ececec; }
-  #vue-valeur-stock .dash-lien { color: #f6a46a; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .tb-table { background: transparent; border-color: #2b2b2b; color: #ececec; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .tb-table th { background: #232323; color: #a3a3a3; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .tb-table td { border-top-color: #2b2b2b; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .tb-table td.num small, :is(#vue-valeur-stock, #vue-stock-magasins) .tb-table .sous { color: #8c8c8c; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .tb-table tr.on td { background: #2a2a2a; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .tb-table tr.tb-total td { background: #232323; border-top-color: #fff; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .dash-kpi { background: #232323; color: #fff; border: 0; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .dash-kpi span { color: #a3a3a3; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .dash-section { margin: 14px 0 0; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .dash-section > h3 { color: #fff; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .compte-produits, :is(#vue-valeur-stock, #vue-stock-magasins) .dash-vide { color: #a3a3a3; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) summary { color: #ececec; cursor: pointer; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) input[type=search], :is(#vue-valeur-stock, #vue-stock-magasins) input[type=file] { color: #ececec; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .dash-lien { color: #f6a46a; }
   #vs-depot .vs-panneau { border: 1px solid #f2751f; margin-bottom: 14px; }
   #vue-valeur-stock.lecture-seule .vs-gerer { display: none !important; }
   .nl-alerte { border: 1px solid #f2751f; margin-bottom: 14px; }
   .vs-croise { overflow-x: auto; margin-top: 6px; }
   .vs-croise table { width: max-content; min-width: 100%; overflow: visible; }
-  #vue-valeur-stock .tb-total td { background: #232323; border-top-color: #5f5f5f; color: #fff; font-weight: 700; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) .tb-total td { background: #232323; border-top-color: #5f5f5f; color: #fff; font-weight: 700; }
   .vs-croise th { white-space: normal; max-width: 96px; min-width: 70px; vertical-align: bottom; }
   .vs-croise td { white-space: nowrap; }
   .vs-croise th:first-child, .vs-croise td:first-child { position: sticky; left: 0; background: #181818; z-index: 1; min-width: 120px; text-align: left; }
@@ -1432,9 +1432,9 @@
   .vs-sous-titre { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #fff; margin-bottom: 4px; }
   .vs-sous-titre i { width: 10px; height: 10px; border-radius: 3px; }
   .vs-sous-titre span { margin-left: auto; font-weight: 600; letter-spacing: 0; text-transform: none; color: #a3a3a3; }
-  #vue-valeur-stock details.nl-bl { border-top: 1px solid #2b2b2b; padding: 6px 2px; }
-  #vue-valeur-stock details.nl-bl summary { font-size: 13px; }
-  #vue-valeur-stock details.nl-bl input[type=checkbox] { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) details.nl-bl { border-top: 1px solid #2b2b2b; padding: 6px 2px; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) details.nl-bl summary { font-size: 13px; }
+  :is(#vue-valeur-stock, #vue-stock-magasins) details.nl-bl input[type=checkbox] { width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; }
   .dash-modale.vs-fenetre .boite { background: #181818; color: #ececec; }
   .dash-modale.vs-fenetre h4 { color: #fff; } .vs-fenetre .ref, .vs-fenetre .compte-produits { color: #a3a3a3; }
   .dash-modale.vs-fenetre table th { color: #a3a3a3; border-bottom-color: #2b2b2b; }
@@ -1824,6 +1824,7 @@
         <a href="#/reporting" class="lien-dash-magasins" style="display:none">Analyse CA, marge &amp; saisons</a>
         <a href="#/hebdo" id="lien-hebdo" style="display:none">Reporting hebdo (direction)</a>
         <a href="#/valeur-stock" id="lien-valeur-stock" style="display:none">Valeur du stock</a>
+        <a href="#/stock-magasins" id="lien-stock-magasins" style="display:none">Stock magasins</a>
         <a href="#/affilie" id="lien-affilies-dash" style="display:none">Affiliés</a>
       </div>
     </div>
@@ -2121,6 +2122,7 @@
   <section class="vue page-claire" id="vue-import-reporting"></section>
   <section class="vue page-claire" id="vue-non-livrable"></section>
   <section class="vue" id="vue-valeur-stock"></section>
+  <section class="vue" id="vue-stock-magasins"></section>
 
   <section class="vue page-claire" id="vue-prospects">
     <div class="col-tete">
@@ -2393,7 +2395,7 @@
 </div>
 
 <script src="config.js?v=1797259598"></script>
-<script src="imports.js?v=202612141708"></script>
+<script src="imports.js?v=1797430709"></script>
 <script src="merch-shopify.js?v=1797259598"></script>
 <script src="moteur-merch.js?v=1797259598"></script>
 <script>
@@ -2542,7 +2544,7 @@ async function init() {
     montrer("bo-import-reporting", estAdmin);
     if (estAdmin || MON_ROLE === "admin_commercial") {
       document.getElementById("lien-dashboard").style.display = "";
-      document.getElementById("lien-valeur-stock").style.display = "";
+      document.getElementById("lien-valeur-stock").style.display = ""; document.getElementById("lien-stock-magasins").style.display = "";
     }
     montrer("bo-utilisateurs", estAdmin || MON_ROLE === "admin_commercial");
   }
@@ -2591,7 +2593,7 @@ async function init() {
       if (VUE_BOUTIQUE) {
         document.body.classList.add("vue-boutique");
         // ces deux entrées ont été ouvertes plus haut au titre du rôle admin : un magasin ne les a pas
-        ["lien-valeur-stock", "lien-hebdo"].forEach(id => document.getElementById(id).style.display = "none");
+        ["lien-valeur-stock", "lien-stock-magasins", "lien-hebdo"].forEach(id => document.getElementById(id).style.display = "none");
       }
       if (VUE_ADMIN_SP2000) {
         document.body.classList.add("vue-admin-sp2000");
@@ -3083,6 +3085,9 @@ function router() {
   } else if (route === "valeur-stock" || route === "non-livrable") {
     document.getElementById("vue-valeur-stock").classList.add("active");
     rendreValeurStock();
+  } else if (route === "stock-magasins") {
+    document.getElementById("vue-stock-magasins").classList.add("active");
+    rendreStockMagasins();
   } else if (route === "import-reporting") {
     document.getElementById("vue-import-reporting").classList.add("active");
     rendreImportReporting();
@@ -11198,7 +11203,7 @@ async function activerLienValeurStock() {
     const niveau = await api("/rest/v1/rpc/vs_mon_niveau", { corps: {} });
     if (niveau) {
       document.getElementById("lien-dashboard").style.display = "";
-      document.getElementById("lien-valeur-stock").style.display = "";
+      document.getElementById("lien-valeur-stock").style.display = ""; document.getElementById("lien-stock-magasins").style.display = "";
       if (!document.querySelector(".lien-dash-magasins:not([style*='none'])") && document.getElementById("lien-hebdo").style.display === "none")
         document.getElementById("lien-dashboard-tete").href = "#/valeur-stock";
     }
@@ -11720,6 +11725,174 @@ function exporterNonLivrable() {
   ]);
 }
 
+/* ---- Stock magasins ----
+   Même tableau de bord que « Valeur du stock », pour le stock des magasins. Une photo par jour (table sm_photos, prise
+   après la relève de 7h45) ; valeur = prix de gros HT actuel, sinon prix d'achat du fichier ; hors fournitures. */
+const SM_PERIMETRES = [
+  ["RESEAU", "Réseau suivi", m => ["SUCC", "MIROIR", "AFFILIE"].includes(m.famille)],
+  ["SUCC", "Succursales", m => m.famille === "SUCC"],
+  ["AUTRES", "Agen, Strasbourg, Chambéry, Bordeaux, Toulouse", m => ["MIROIR", "AFFILIE"].includes(m.famille)],
+  ["FRANCHISE", "Franchises", m => m.famille === "FRANCHISE"],
+  ["FERME", "Nantes, Cologne, Oberhausen", m => m.famille === "FERME"],
+  ["TOUS", "Tous", () => true],
+];
+const SM = { synthese: null, marques: [], jour: null, perimetre: "RESEAU", tri: "v", sens: -1 };
+const smJour = j => new Date(j + "T12:00:00").toLocaleDateString("fr-FR");
+const ongletsStock = actif => `<div class="vs-puces" style="margin:0 0 14px">
+  <a class="vs-puce${actif === "web" ? " on" : ""}" style="text-decoration:none" href="#/valeur-stock">Web &amp; entrepôt</a>
+  <a class="vs-puce${actif === "magasins" ? " on" : ""}" style="text-decoration:none" href="#/stock-magasins">Magasins</a></div>`;
+
+async function rendreStockMagasins() {
+  const vue = document.getElementById("vue-stock-magasins");
+  vue.innerHTML = `<div class="vs-sombre">${ongletsStock("magasins")}
+    <div class="vs-tete"><h1>Stock magasins</h1>
+      <button class="vs-bouton" onclick="exporterSM()">⬇ Exporter (Excel)</button></div>
+    <div class="vs-grille">
+      <aside class="vs-cote"><div class="vs-titre">Dates</div><div id="sm-dates"></div></aside>
+      <div id="sm-corps"><div class="vs-vide">Chargement…</div></div>
+    </div></div>`;
+  try {
+    SM.synthese = await api("/rest/v1/rpc/sm_synthese", { corps: {} });
+    const jours = smJours();
+    if (!jours.length) { document.getElementById("sm-corps").innerHTML = `<div class="vs-vide">Aucun stock enregistré pour l'instant.</div>`; return; }
+    if (!jours.includes(SM.jour)) SM.jour = jours[jours.length - 1];
+    await choisirJourSM(SM.jour);
+  } catch (e) {
+    const z = document.getElementById("sm-corps");
+    if (z) z.innerHTML = `<div class="vs-vide">${echapperHTML(String(e.donnees?.message || e.message || e))}</div>`;
+  }
+}
+async function choisirJourSM(j) {
+  const marques = await api("/rest/v1/rpc/sm_marques", { corps: { p_jour: j } });
+  SM.jour = j; SM.marques = marques || [];
+  dessinerSM();
+}
+
+const smJours = () => [...new Set((SM.synthese?.photos || []).map(p => p[0]))].sort();
+const smMagasins = () => (SM.synthese?.magasins || []).filter(SM_PERIMETRES.find(([k]) => k === SM.perimetre)[2]);
+const smNom = code => SM.synthese.magasins.find(m => m.code === code)?.nom || code;
+const smDetailDispo = () => (SM.synthese.detail || []).includes(SM.jour);
+function smTotal(jour) {
+  const codes = new Set(smMagasins().map(m => m.code)), t = { p: 0, v: 0, estime: 0, sansPrix: 0, n: 0 };
+  for (const [j, m, p, v, e, z] of SM.synthese.photos) if (j === jour && codes.has(m)) { t.p += Number(p); t.v += Number(v); t.estime += Number(e); t.sansPrix += Number(z); t.n++; }
+  return t;
+}
+function smParMarque(magasin) {
+  const codes = new Set(magasin ? [magasin] : smMagasins().map(m => m.code)), M = new Map();
+  for (const [m, marque, p, v] of SM.marques) if (codes.has(m)) {
+    const a = M.get(marque) || { marque, p: 0, v: 0 }; a.p += Number(p); a.v += Number(v); M.set(marque, a); }
+  return [...M.values()].sort((a, b) => b.v - a.v);
+}
+function smLignes() {
+  const jours = smJours(), avant = jours[jours.indexOf(SM.jour) - 1], P = new Map(), A = new Map();
+  for (const x of SM.synthese.photos) { if (x[0] === SM.jour) P.set(x[1], x); if (x[0] === avant) A.set(x[1], x); }
+  return smMagasins().filter(m => P.has(m.code)).map(m => { const x = P.get(m.code), a = A.get(m.code), n = SM.synthese.negatifs[m.code];
+    return { code: m.code, nom: m.nom, p: Number(x[2]), v: Number(x[3]), ecart: a ? Number(x[3]) - Number(a[3]) : null, le: x[6],
+             // stock d'un magasin miroir : il vient du dernier dépôt StockFlow, pas de la relève du matin
+             ancien: (new Date(SM.jour + "T23:59:59") - new Date(x[6])) / 864e5 > 2,
+             neg: n ? Number(n.pieces) : null, negV: n ? Number(n.valeur) : null, negLe: n?.le }; });
+}
+function trierSM(c) { if (SM.tri === c) SM.sens *= -1; else { SM.tri = c; SM.sens = c === "nom" ? 1 : -1; } dessinerSM(); }
+
+function dessinerSM() {
+  const corps = document.getElementById("sm-corps"); if (!corps) return;
+  const jours = smJours(), avant = jours[jours.indexOf(SM.jour) - 1], t = smTotal(SM.jour), ta = avant ? smTotal(avant) : null;
+  const L = smLignes().sort((a, b) => SM.sens * (SM.tri === "nom" ? a.nom.localeCompare(b.nom) : (a[SM.tri] ?? -Infinity) - (b[SM.tri] ?? -Infinity) || 0));
+  const max = Math.max(...L.map(l => l.v), 1), M = smParMarque(), maxM = M[0]?.v || 1;
+  const ecart = v => v == null ? "—" : Math.abs(v) < 1 ? "=" : `<em class="${v > 0 ? "hausse" : "baisse"}" style="font-style:normal">${v > 0 ? "▲" : "▼"} ${vsK(Math.abs(v))}</em>`;
+  const anciens = L.filter(l => l.ancien), negs = L.filter(l => l.neg != null), negV = negs.reduce((a, l) => a + l.negV, 0), negP = negs.reduce((a, l) => a + l.neg, 0);
+  const sansNeg = L.length - negs.length;
+  document.getElementById("sm-dates").innerHTML = [...jours].reverse().map(j => `<button class="vs-date${j === SM.jour ? " on" : ""}" onclick="choisirJourSM('${j}')">
+      <span>${smJour(j)}</span><small>${vsK(smTotal(j).v)}</small></button>`).join("");
+  const tete = (c, lib, num) => `<th${num ? ' class="num"' : ""} style="cursor:pointer" onclick="trierSM('${c}')">${lib}${SM.tri === c ? (SM.sens < 0 ? " ↓" : " ↑") : ""}</th>`;
+  corps.innerHTML = `
+    <div class="vs-puces" style="margin:0 0 12px">${SM_PERIMETRES.map(([k, lib]) => `<button class="vs-puce${k === SM.perimetre ? " on" : ""}" onclick="SM.perimetre='${k}'; dessinerSM()">${lib}</button>`).join("")}</div>
+    <div class="vs-cartes vs-cartes-total"><button class="vs-carte" onclick="ouvrirDetailSM('')" title="Voir le détail">${vsIcone("TOTAL", "#f2751f")}
+      <span class="vs-carte-txt"><b>${vsK(t.v)}</b><span>Valeur du stock, prix de gros HT</span><small>${dashNb(t.p)} pièces · ${t.n} magasins ${ta ? ecart(t.v - ta.v) : ""}</small></span></button></div>
+    <div class="vs-sous" style="margin:0 2px 14px">Stock du ${smJour(SM.jour)}, hors fournitures${avant ? ` · écarts comparés au ${smJour(avant)}` : ""}.
+      ${t.estime >= 1 ? `${vsK(t.estime)} au prix d'achat du fichier, faute de prix de gros.` : ""} ${t.sansPrix ? `${dashNb(t.sansPrix)} pièces sans aucun prix, comptées à 0 €.` : ""}
+      ${anciens.length ? `<br>Stock pas à jour du matin, repris du dernier dépôt StockFlow : ${anciens.map(l => `${echapperHTML(l.nom)} (${new Date(l.le).toLocaleDateString("fr-FR")})`).join(", ")}.` : ""}
+      <br>${negs.length ? `Stocks négatifs non déduits : ${dashNb(negP)} pièces, ${vsK(negV)}${sansNeg ? ` (${sansNeg} magasin${sansNeg > 1 ? "s" : ""} sans relevé)` : ""}.` : "Les stocks négatifs ne sont pas dans le fichier du matin : ils s'afficheront après un dépôt StockFlow dans le Centre d'import."}</div>
+    <div class="vs-panneau"><div class="vs-titre">Par magasin</div><div style="overflow-x:auto">
+      <table class="tb-table"><thead><tr>${tete("nom", "Magasin")}<th style="width:26%"></th>${tete("v", "Valeur", 1)}${tete("ecart", "Écart", 1)}${tete("p", "Pièces", 1)}${tete("neg", "Négatifs", 1)}</tr></thead>
+      <tbody>${L.map(l => `<tr style="cursor:pointer" onclick="ouvrirDetailSM('${l.code}')"><td><b>${echapperHTML(l.nom)}</b>${l.ancien ? ` <span class="sous">stock du ${new Date(l.le).toLocaleDateString("fr-FR")}</span>` : ""}</td>
+        <td><div class="vs-jauge"><i style="width:${100 * l.v / max}%;background:#f2751f"></i></div></td>
+        <td class="num"><b>${vsK(l.v)}</b></td><td class="num">${ecart(l.ecart)}</td><td class="num">${dashNb(l.p)}</td>
+        <td class="num"${l.negLe ? ` title="Relevé du ${new Date(l.negLe).toLocaleDateString("fr-FR")}"` : ""}>${l.neg == null ? "—" : `${dashNb(l.neg)}<small>${vsK(l.negV)}</small>`}</td></tr>`).join("")}
+        <tr class="tb-total"><td>Total</td><td></td><td class="num">${vsK(t.v)}</td><td class="num">${ta ? ecart(t.v - ta.v) : "—"}</td><td class="num">${dashNb(t.p)}</td>
+          <td class="num">${negs.length ? `${dashNb(negP)}<small>${vsK(negV)}</small>` : "—"}</td></tr></tbody></table></div></div>
+    <div class="vs-panneau" style="margin-top:14px"><div class="vs-titre">Par marque</div>
+      <div class="vs-marques">${M.slice(0, 24).map((m, i) => `<button class="vs-marque" onclick="ouvrirDetailSM('', smParMarque()[${i}].marque)">
+        <span>${echapperHTML(m.marque)}</span><span class="vs-jauge"><i style="width:${100 * m.v / maxM}%;background:#f2751f"></i></span><b>${vsK(m.v)}</b><small>${dashNb(m.p)} p.</small></button>`).join("")}</div>
+      ${M.length > 24 ? `<div class="vs-sous">et ${M.length - 24} autres marques, dans le détail et l'export.</div>` : ""}</div>
+    <div class="vs-panneau" style="margin-top:14px"><div class="vs-titre">Évolution de la valeur</div>${courbeSM(jours)}</div>`;
+}
+
+function courbeSM(jours) {
+  if (jours.length < 2) return `<div class="vs-sous">La courbe apparaîtra à partir de la deuxième date : le stock est enregistré chaque jour.</div>`;
+  const D = jours.slice(-45), W = 900, H = 170, v = D.map(j => smTotal(j).v), min = Math.min(...v) * .97, max = Math.max(...v) * 1.01;
+  const x = i => 30 + i * (W - 60) / (D.length - 1), y = a => 12 + (H - 38) * (1 - (a - min) / (max - min || 1)), pas = Math.ceil(D.length / 12);
+  const pts = v.map((a, i) => `${x(i)},${y(a)}`).join(" ");
+  return `<svg viewBox="0 0 ${W} ${H}" class="vs-svg" role="img" aria-label="Évolution de la valeur du stock des magasins">
+    <polyline points="${pts}" fill="none" stroke="#f2751f" stroke-width="2"/>
+    ${D.map((j, i) => `<circle cx="${x(i)}" cy="${y(v[i])}" r="${j === SM.jour ? 5 : 3.5}" fill="${j === SM.jour ? "#fff" : "#f2751f"}" style="cursor:pointer" onclick="choisirJourSM('${j}')"><title>${smJour(j)} : ${eur(v[i])}</title></circle>
+      ${(D.length - 1 - i) % pas ? "" : `<text x="${x(i)}" y="${H - 5}" text-anchor="middle" font-size="11" fill="#a3a3a3">${smJour(j).slice(0, 5)}</text>`}`).join("")}</svg>`;
+}
+
+/* détail par référence : un magasin ou tout le périmètre, filtrable par marque et par recherche */
+function ouvrirDetailSM(magasin, marque) {
+  SM.fen = { magasin: magasin || "", marque: marque || "", q: "", n: 0 };
+  const fond = ouvrirModaleDash(`<div class="entete"><div><h4>${echapperHTML(magasin ? smNom(magasin) : "Stock magasins : " + SM_PERIMETRES.find(([k]) => k === SM.perimetre)[1])}</h4>
+      <div class="ref">Stock du ${smJour(SM.jour)}, prix de gros HT</div></div><button class="puce-claire" onclick="fermerModaleDash()">Fermer</button></div>
+    <div class="dash-ligne" style="margin-top:12px"><select onchange="SM.fen.marque=this.value; chargerDetailSM()"><option value="">Toutes les marques</option>
+      ${smParMarque(magasin).map(m => `<option value="${echapperHTML(m.marque)}"${m.marque === marque ? " selected" : ""}>${echapperHTML(m.marque)} — ${vsK(m.v)}</option>`).join("")}</select>
+      <input type="search" placeholder="Référence ou désignation…" oninput="SM.fen.q=this.value; clearTimeout(SM.attente); SM.attente=setTimeout(chargerDetailSM, 350)"></div>
+    <div id="sm-fen"></div>`);
+  fond.classList.add("vs-fenetre");
+  fond.querySelector(".boite").style.maxWidth = "960px";
+  chargerDetailSM();
+}
+async function chargerDetailSM() {
+  const zone = document.getElementById("sm-fen"); if (!zone) return;
+  if (!smDetailDispo()) { zone.innerHTML = `<div class="compte-produits" style="margin-top:12px">Le détail par référence est gardé pour la dernière date et la première de chaque mois. Pour le ${smJour(SM.jour)}, seuls les totaux par magasin et par marque existent.</div>`; return; }
+  const f = SM.fen, n = ++f.n;
+  zone.innerHTML = `<div class="compte-produits" style="margin-top:12px">Chargement…</div>`;
+  try {
+    const r = await api("/rest/v1/rpc/sm_refs", { corps: { p_jour: SM.jour, p_magasins: f.magasin ? [f.magasin] : smMagasins().map(m => m.code), p_marque: f.marque || null, p_q: f.q.trim() || null } });
+    if (SM.fen !== f || f.n !== n) return;   // une recherche plus récente est partie
+    zone.innerHTML = `<div class="compte-produits" style="margin:10px 0"><b>${eur(Number(r.valeur))}</b> · ${dashNb(r.pieces)} pièces · ${dashNb(r.n)} références</div>
+      <table><thead><tr><th>Référence</th><th>Marque</th><th>Désignation</th>${f.magasin ? "" : "<th>Magasins</th>"}<th>Pièces</th><th>Valeur</th></tr></thead>
+      <tbody>${r.lignes.map(([ref, marque, des, p, v, nm]) => `<tr><td>${echapperHTML(ref)}</td><td>${echapperHTML(marque || "")}</td><td>${echapperHTML(des || "")}</td>${f.magasin ? "" : `<td>${nm}</td>`}<td>${dashNb(p)}</td><td>${v == null ? "sans prix" : eur(Number(v))}</td></tr>`).join("")}</tbody></table>
+      ${r.n > r.lignes.length ? `<div class="compte-produits" style="margin-top:6px">… ${dashNb(r.n - r.lignes.length)} autres références : filtrez, ou exportez le magasin.</div>` : ""}
+      ${f.magasin ? `<button class="vs-bouton discret" style="margin-top:12px" onclick="exporterMagasinSM('${f.magasin}', this)">⬇ Exporter ce magasin, taille par taille (Excel)</button>` : ""}`;
+  } catch (e) { if (SM.fen === f && f.n === n) zone.innerHTML = `<div class="compte-produits">${echapperHTML(String(e.donnees?.message || e.message || e))}</div>`; }
+}
+
+const smArrondi = n => Math.round(Number(n) * 100) / 100;
+function exporterSM() {
+  if (!SM.jour) return;
+  const t = smTotal(SM.jour), L = smLignes().sort((a, b) => b.v - a.v), codes = new Set(L.map(l => l.code));
+  telechargerXlsx(`FKB2B_stock_magasins_${SM.jour}.xlsx`, [
+    { nom: "Par magasin", gras: [0, 2], largeurs: [30, 14, 18, 14, 18, 18], lignes: [
+      ["Stock magasins", `stock du ${smJour(SM.jour)}`, SM_PERIMETRES.find(([k]) => k === SM.perimetre)[1]], [],
+      ["Magasin", "Pièces", "Valeur gros HT", "Négatifs (p.)", "Négatifs gros HT", "Stock relevé le"],
+      ...L.map(l => [l.nom, l.p, smArrondi(l.v), l.neg ?? "", l.negV ?? "", new Date(l.le).toLocaleDateString("fr-FR")]), ["Total", t.p, smArrondi(t.v)]] },
+    { nom: "Par marque", gras: [0], largeurs: [24, 12, 18], lignes: [["Marque", "Pièces", "Valeur gros HT"], ...smParMarque().map(m => [m.marque, m.p, smArrondi(m.v)])] },
+    { nom: "Magasin x marque", gras: [0], largeurs: [30, 24, 12, 18], lignes: [["Magasin", "Marque", "Pièces", "Valeur gros HT"],
+      ...SM.marques.filter(x => codes.has(x[0])).map(x => [smNom(x[0]), x[1], Number(x[2]), smArrondi(x[3])]).sort((a, b) => a[0].localeCompare(b[0]) || b[3] - a[3])] },
+  ]);
+}
+async function exporterMagasinSM(code, bouton) {
+  bouton.disabled = true;
+  try {
+    const L = await api("/rest/v1/rpc/sm_export", { corps: { p_jour: SM.jour, p_magasin: code } });
+    telechargerXlsx(`FKB2B_stock_${code}_${SM.jour}.xlsx`, [{ nom: "Stock", gras: [0], largeurs: [20, 18, 38, 10, 10, 10, 12, 14, 20], lignes: [
+      ["Référence", "Marque", "Désignation", "Saison", "Taille", "Pièces", "Prix HT", "Valeur HT", "Prix utilisé"],
+      ...L.map(([r, m, d, s, ta, p, px, est]) => [r, m, d, s, ta, p, px == null ? "" : smArrondi(px), px == null ? 0 : smArrondi(p * px), px == null ? "aucun" : est ? "prix d'achat du fichier" : "prix de gros"])] }]);
+  } catch (e) { alert("Export impossible : " + String(e.donnees?.message || e.message || e)); }
+  bouton.disabled = false;
+}
+
 /* ---- Valeur du stock ----
    Un dépôt = les exports du jour (WMS Dimo : stocks FTK et FT2, réceptions FTK et FT2 ; Fastmag : BL non
    facturables et fiches produits). Le calcul se fait ici, dans le navigateur ; seuls les résultats par
@@ -11802,7 +11975,7 @@ async function rendreValeurStock() {
     vue.innerHTML = `<div class="col-tete"><h1>VALEUR DU STOCK</h1><div class="compte-produits">Réservé à l'administration.</div></div>`;
     return;
   }
-  vue.innerHTML = `<div class="vs-sombre">
+  vue.innerHTML = `<div class="vs-sombre">${ongletsStock("web")}
     <div class="vs-tete"><h1>Valeur du stock</h1>
       <button class="vs-bouton vs-gerer" onclick="ouvrirDepotVS()">＋ Nouveau dépôt</button>
       <button class="vs-bouton discret" onclick="exporterToutVS(this)">⬇ Export Excel complet</button>
@@ -15051,7 +15224,7 @@ function affExporterReleve() {
 }
 
 let DASH_RESTREINT = false;   // compte d'un magasin affilié : Pilotage secteur seulement
-const ROUTES_HORS_PILOTAGE = ["dashboard", "reporting", "reassort", "hebdo", "valeur-stock", "non-livrable"];
+const ROUTES_HORS_PILOTAGE = ["dashboard", "reporting", "reassort", "hebdo", "valeur-stock", "stock-magasins", "non-livrable"];
 // Le menu n'apparaît que pour qui a au moins un magasin (droits calculés en SQL).
 async function activerLienDashboard() {
   try {
