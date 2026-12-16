@@ -1251,12 +1251,6 @@ async function executerStockMagasins(analyse, surProgres) {
   // magasins du fichier (même ceux dont tout le stock est à zéro) : eux seuls sont remplacés
   let magasinsFichier = [...new Set([...parCle.values()].map(r => r.magasin))].filter(m => connus.has(m)).sort();
   if (!rows.length) throw new Error("aucune ligne de stock boutique exploitable (CENTRAL et WEB sont ignorés)");
-  // stocks négatifs (page « Stock magasins ») : seul ce fichier les porte, pour tous ses magasins ; sans effet sur le stock
-  try {
-    const neg = [...parCle.values()].filter(r => r.quantite < 0 && connus.has(r.magasin)).map(({ magasin, reference, taille, quantite }) => ({ magasin, reference, taille, quantite }));
-    const n = await api("/rest/v1/rpc/stock_negatifs_deposer", { corps: { p_magasins: magasinsFichier, p_rows: neg } });
-    surProgres(`${n} stocks négatifs relevés (page Stock magasins)`);
-  } catch (e) { surProgres("stocks négatifs non relevés : " + (e.donnees?.message || e.message || e)); }
   /* Une seule source par magasin (demande d'Anthony du 02/12) : les magasins tenus à jour chaque matin par la relève
      automatique du fichier de 7h (Stock_Theorique-tout_mag, SFTP) ne sont plus remplacés par ce dépôt manuel. Il ne
      sert plus qu'aux magasins que la relève ne couvre pas, ou à tous si elle est en panne depuis plus de 3 jours. */
@@ -1275,6 +1269,12 @@ async function executerStockMagasins(analyse, surProgres) {
       return 0;
     }
   }
+  // stocks négatifs (page « Stock magasins ») : ceux des magasins que la relève du matin ne couvre pas
+  try {
+    const neg = [...parCle.values()].filter(r => r.quantite < 0 && magasinsFichier.includes(r.magasin)).map(({ magasin, reference, taille, quantite }) => ({ magasin, reference, taille, quantite }));
+    const n = await api("/rest/v1/rpc/stock_negatifs_deposer", { corps: { p_magasins: magasinsFichier, p_rows: neg } });
+    surProgres(`${n} stocks négatifs relevés (page Stock magasins)`);
+  } catch (e) { surProgres("stocks négatifs non relevés : " + (e.donnees?.message || e.message || e)); }
   surProgres(`remplacement du stock de ${magasinsFichier.length} magasins… (${ignorees} ligne${ignorees > 1 ? "s" : ""} CENTRAL/WEB ignorée${ignorees > 1 ? "s" : ""})`);
   // Seuls les magasins présents dans le fichier sont remplacés : l'export quotidien ne couvre pas tout le
   // réseau, et il effaçait le stock des franchises chargé par l'export complet (24/11/2026).

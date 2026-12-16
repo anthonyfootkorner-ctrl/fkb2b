@@ -2395,7 +2395,7 @@
 </div>
 
 <script src="config.js?v=1797259598"></script>
-<script src="imports.js?v=1797430709"></script>
+<script src="imports.js?v=1797431010"></script>
 <script src="merch-shopify.js?v=1797259598"></script>
 <script src="moteur-merch.js?v=1797259598"></script>
 <script>
@@ -11786,11 +11786,11 @@ function smParMarque(magasin) {
 function smLignes() {
   const jours = smJours(), avant = jours[jours.indexOf(SM.jour) - 1], P = new Map(), A = new Map();
   for (const x of SM.synthese.photos) { if (x[0] === SM.jour) P.set(x[1], x); if (x[0] === avant) A.set(x[1], x); }
-  return smMagasins().filter(m => P.has(m.code)).map(m => { const x = P.get(m.code), a = A.get(m.code), n = SM.synthese.negatifs[m.code];
+  return smMagasins().filter(m => P.has(m.code)).map(m => { const x = P.get(m.code), a = A.get(m.code);
     return { code: m.code, nom: m.nom, p: Number(x[2]), v: Number(x[3]), ecart: a ? Number(x[3]) - Number(a[3]) : null, le: x[6],
              // stock d'un magasin miroir : il vient du dernier dépôt StockFlow, pas de la relève du matin
              ancien: (new Date(SM.jour + "T23:59:59") - new Date(x[6])) / 864e5 > 2,
-             neg: n ? Number(n.pieces) : null, negV: n ? Number(n.valeur) : null, negLe: n?.le }; });
+             neg: x[7] == null ? null : Number(x[7]), negV: x[7] == null ? null : Number(x[8]) }; });
 }
 function trierSM(c) { if (SM.tri === c) SM.sens *= -1; else { SM.tri = c; SM.sens = c === "nom" ? 1 : -1; } dessinerSM(); }
 
@@ -11812,13 +11812,13 @@ function dessinerSM() {
     <div class="vs-sous" style="margin:0 2px 14px">Stock du ${smJour(SM.jour)}, hors fournitures${avant ? ` · écarts comparés au ${smJour(avant)}` : ""}.
       ${t.estime >= 1 ? `${vsK(t.estime)} au prix d'achat du fichier, faute de prix de gros.` : ""} ${t.sansPrix ? `${dashNb(t.sansPrix)} pièces sans aucun prix, comptées à 0 €.` : ""}
       ${anciens.length ? `<br>Stock pas à jour du matin, repris du dernier dépôt StockFlow : ${anciens.map(l => `${echapperHTML(l.nom)} (${new Date(l.le).toLocaleDateString("fr-FR")})`).join(", ")}.` : ""}
-      <br>${negs.length ? `Stocks négatifs non déduits : ${dashNb(negP)} pièces, ${vsK(negV)}${sansNeg ? ` (${sansNeg} magasin${sansNeg > 1 ? "s" : ""} sans relevé)` : ""}.` : "Les stocks négatifs ne sont pas dans le fichier du matin : ils s'afficheront après un dépôt StockFlow dans le Centre d'import."}</div>
+      <br>${negs.length ? `Stocks négatifs : ${dashNb(negP)} pièces, ${vsK(negV)}, non déduits ci-dessus. Valeur nette : <b style="color:#fff">${vsK(t.v + negV)}</b>${sansNeg ? ` (${sansNeg} magasin${sansNeg > 1 ? "s" : ""} sans relevé des négatifs)` : ""}.` : "Stocks négatifs : pas relevés à cette date."}</div>
     <div class="vs-panneau"><div class="vs-titre">Par magasin</div><div style="overflow-x:auto">
       <table class="tb-table"><thead><tr>${tete("nom", "Magasin")}<th style="width:26%"></th>${tete("v", "Valeur", 1)}${tete("ecart", "Écart", 1)}${tete("p", "Pièces", 1)}${tete("neg", "Négatifs", 1)}</tr></thead>
       <tbody>${L.map(l => `<tr style="cursor:pointer" onclick="ouvrirDetailSM('${l.code}')"><td><b>${echapperHTML(l.nom)}</b>${l.ancien ? ` <span class="sous">stock du ${new Date(l.le).toLocaleDateString("fr-FR")}</span>` : ""}</td>
         <td><div class="vs-jauge"><i style="width:${100 * l.v / max}%;background:#f2751f"></i></div></td>
         <td class="num"><b>${vsK(l.v)}</b></td><td class="num">${ecart(l.ecart)}</td><td class="num">${dashNb(l.p)}</td>
-        <td class="num"${l.negLe ? ` title="Relevé du ${new Date(l.negLe).toLocaleDateString("fr-FR")}"` : ""}>${l.neg == null ? "—" : `${dashNb(l.neg)}<small>${vsK(l.negV)}</small>`}</td></tr>`).join("")}
+        <td class="num">${l.neg == null ? "—" : `${dashNb(l.neg)}<small>${vsK(l.negV)}</small>`}</td></tr>`).join("")}
         <tr class="tb-total"><td>Total</td><td></td><td class="num">${vsK(t.v)}</td><td class="num">${ta ? ecart(t.v - ta.v) : "—"}</td><td class="num">${dashNb(t.p)}</td>
           <td class="num">${negs.length ? `${dashNb(negP)}<small>${vsK(negV)}</small>` : "—"}</td></tr></tbody></table></div></div>
     <div class="vs-panneau" style="margin-top:14px"><div class="vs-titre">Par marque</div>
@@ -11864,7 +11864,14 @@ async function chargerDetailSM() {
       <table><thead><tr><th>Référence</th><th>Marque</th><th>Désignation</th>${f.magasin ? "" : "<th>Magasins</th>"}<th>Pièces</th><th>Valeur</th></tr></thead>
       <tbody>${r.lignes.map(([ref, marque, des, p, v, nm]) => `<tr><td>${echapperHTML(ref)}</td><td>${echapperHTML(marque || "")}</td><td>${echapperHTML(des || "")}</td>${f.magasin ? "" : `<td>${nm}</td>`}<td>${dashNb(p)}</td><td>${v == null ? "sans prix" : eur(Number(v))}</td></tr>`).join("")}</tbody></table>
       ${r.n > r.lignes.length ? `<div class="compte-produits" style="margin-top:6px">… ${dashNb(r.n - r.lignes.length)} autres références : filtrez, ou exportez le magasin.</div>` : ""}
-      ${f.magasin ? `<button class="vs-bouton discret" style="margin-top:12px" onclick="exporterMagasinSM('${f.magasin}', this)">⬇ Exporter ce magasin, taille par taille (Excel)</button>` : ""}`;
+      ${f.magasin ? `<button class="vs-bouton discret" style="margin-top:12px" onclick="exporterMagasinSM('${f.magasin}', this)">⬇ Exporter ce magasin, taille par taille (Excel)</button><div id="sm-neg"></div>` : ""}`;
+    if (f.magasin && SM.jour === smJours().at(-1)) {
+      const neg = await api("/rest/v1/rpc/sm_negatifs", { corps: { p_magasin: f.magasin } }), z = document.getElementById("sm-neg");
+      if (z && neg.length && SM.fen === f) z.innerHTML = `<h4 style="margin:18px 0 6px">Stocks négatifs (${dashNb(neg.length)} lignes)</h4>
+        <table><thead><tr><th>Référence</th><th>Marque</th><th>Désignation</th><th>Taille</th><th>Pièces</th><th>Valeur</th></tr></thead><tbody>${neg.slice(0, 200).map(([ref, marque, des, ta, q, v]) =>
+          `<tr><td>${echapperHTML(ref)}</td><td>${echapperHTML(marque || "")}</td><td>${echapperHTML(des || "")}</td><td>${echapperHTML(ta || "")}</td><td>${dashNb(q)}</td><td>${v == null ? "sans prix" : eur(Number(v))}</td></tr>`).join("")}</tbody></table>
+        ${neg.length > 200 ? `<div class="compte-produits">… les 200 plus gros sont affichés, tout est dans l'export.</div>` : ""}`;
+    }
   } catch (e) { if (SM.fen === f && f.n === n) zone.innerHTML = `<div class="compte-produits">${echapperHTML(String(e.donnees?.message || e.message || e))}</div>`; }
 }
 
@@ -11886,9 +11893,11 @@ async function exporterMagasinSM(code, bouton) {
   bouton.disabled = true;
   try {
     const L = await api("/rest/v1/rpc/sm_export", { corps: { p_jour: SM.jour, p_magasin: code } });
+    const neg = SM.jour === smJours().at(-1) ? await api("/rest/v1/rpc/sm_negatifs", { corps: { p_magasin: code } }) : [];
     telechargerXlsx(`FKB2B_stock_${code}_${SM.jour}.xlsx`, [{ nom: "Stock", gras: [0], largeurs: [20, 18, 38, 10, 10, 10, 12, 14, 20], lignes: [
       ["Référence", "Marque", "Désignation", "Saison", "Taille", "Pièces", "Prix HT", "Valeur HT", "Prix utilisé"],
-      ...L.map(([r, m, d, s, ta, p, px, est]) => [r, m, d, s, ta, p, px == null ? "" : smArrondi(px), px == null ? 0 : smArrondi(p * px), px == null ? "aucun" : est ? "prix d'achat du fichier" : "prix de gros"])] }]);
+      ...L.map(([r, m, d, s, ta, p, px, est]) => [r, m, d, s, ta, p, px == null ? "" : smArrondi(px), px == null ? 0 : smArrondi(p * px), px == null ? "aucun" : est ? "prix d'achat du fichier" : "prix de gros"])] },
+      ...(neg.length ? [{ nom: "Négatifs", gras: [0], largeurs: [20, 18, 38, 10, 10, 14], lignes: [["Référence", "Marque", "Désignation", "Taille", "Pièces", "Valeur HT"], ...neg.map(x => [x[0], x[1], x[2], x[3], x[4], x[5] ?? ""])] }] : [])]);
   } catch (e) { alert("Export impossible : " + String(e.donnees?.message || e.message || e)); }
   bouton.disabled = false;
 }
