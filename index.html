@@ -14828,8 +14828,10 @@ function remDessinerProp() {
   const T = d.lignes, nb = s => T.filter(l => s === "refusee" ? l.refusee : !l.refusee && (!s || l.sens === s)).length, ec = d.ecartes || {}, n = c => pilNb(ec[c]?.refs || 0);
   const marques = [...new Set(T.map(l => l.marque).filter(Boolean))].sort();
   z.innerHTML = `<h2>Propositions à valider</h2>
-    <div class="pil-aide">Rien n'est appliqué tant que vous n'avez pas validé. <b>Ancien stock</b> (saisons avant 26 Q1) −50 %, <b>26 Q1</b> −40 %, <b>26 Q2</b> −30 %, <b>le reste</b> −20 % si le réseau a plus de 13 semaines de stock (magasins + central${d.central_maj ? `, stock central du ${affJour(d.central_maj)}` : ""}).
-      Sans proposition : ${n("news")} nouveautés (première vente il y a moins de 8 semaines, ou saison 27), ${n("tourne")} produits sous 13 semaines, ${n("jamais")} jamais vendus et ${n("verifier")} sans prix, sans saison ou fournitures.</div>
+    <div class="pil-aide">Rien n'est appliqué tant que vous n'avez pas validé. <b>Ancien stock</b> (saisons avant 26 Q1) −50 %, <b>26 Q1</b> −40 %, <b>26 Q2</b> −30 %, <b>le reste</b> −20 % si la couverture dépasse 13 semaines.</div>
+    <div class="pil-aide"><b>Couverture</b> = stock (succursales + affiliés + central + web) ÷ ROS réseau. <b>ROS mag</b> : pièces par semaine et par magasin qui a le produit. <b>ROS web</b> : pièces par semaine sur le site. <b>ROS réseau</b> : total par semaine, web + succursales + affiliés.
+      Stock central du ${affJour(d.central_maj)}, stock web ${echapperHTML(d.web_source || "")} du ${affJour(d.web_maj)}${d.web_source === "FT2" ? "" : " (le dernier dépôt FT2 est incomplet)"}.</div>
+    <div class="pil-aide">Sans proposition : ${n("news")} nouveautés (première vente il y a moins de 8 semaines, ou saison 27), ${n("tourne")} produits sous 13 semaines, ${n("jamais")} jamais vendus et ${n("verifier")} sans prix, sans saison ou fournitures.</div>
     <div class="pil-aide"><b>Baisse</b> : proposée quand une remise est en place depuis au moins 14 jours et que la couverture est descendue à 13 semaines ou moins : 10 points de moins sur les anciennes saisons, fin de la remise sur le reste.</div>
     ${R.msgProp ? `<div class="pil-aide" role="status">${R.msgProp}</div>` : ""}
     <div class="dash-ligne"><span class="compte-produits" style="margin:0">Couverture calculée sur :</span>${[[28, "4 semaines"], [56, "8 semaines"], [91, "13 semaines"]].map(([j, l]) => `<button class="puce-claire dash-chip${R.propJours === j ? " on" : ""}" onclick="remJours(${j})">${l}</button>`).join("")}</div>
@@ -14859,11 +14861,12 @@ function remPropTable() {
   const z = document.getElementById("rem-prop-table"), R = remEtat(), L = remProps(), vues = L.slice(0, R.pn); if (!z) return;
   z.innerHTML = !L.length ? `<div class="pil-vide">Aucune proposition dans ce choix.</div>` : `<div style="overflow-x:auto"><table class="pil-table"><thead><tr>
       <th><input type="checkbox" aria-label="Tout sélectionner" title="Sélectionner les ${pilNb(L.length)} propositions du filtre" ${L.every(l => R.pc.has(l.reference)) ? "checked" : ""} onchange="remPropTout(this.checked)"></th>
-      <th>Produit</th><th>Règle</th><th class="num">Stock succ.</th><th class="num">Stock affiliés</th><th class="num">Stock central</th><th class="num">Vendu</th><th class="num">Couverture</th><th class="num">Remise constatée</th><th class="num">En place</th><th class="num">Proposé</th><th class="num">Prix</th></tr></thead><tbody>
+      <th>Produit</th><th>Règle</th><th class="num">Stock succ.</th><th class="num">Stock affiliés</th><th class="num">Stock central</th><th class="num">Stock web</th><th class="num" title="Pièces vendues par semaine et par magasin qui a le produit (succursales et affiliés)">ROS mag</th><th class="num" title="Pièces vendues par semaine sur le web">ROS web</th><th class="num" title="Pièces vendues par semaine en tout : web, succursales et affiliés">ROS réseau</th><th class="num">Couverture</th><th class="num">Remise constatée</th><th class="num">En place</th><th class="num">Proposé</th><th class="num">Prix</th></tr></thead><tbody>
     ${vues.map((l, i) => `<tr><td><input type="checkbox" aria-label="Choisir ${echapperHTML(l.reference)}" data-i="${i}" ${R.pc.has(l.reference) ? "checked" : ""} onchange="remPropCocher(${i}, this.checked)"></td>
       <td><b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}</span></td>
       <td>${REM_REGLES[l.regle] || ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.saison || "")}</span></td>
-      <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${pilNb(l.stock_aff)}</td><td class="num">${pilNb(l.depot)}</td><td class="num">${pilNb(l.vendu)}</td>
+      <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${pilNb(l.stock_aff)}</td><td class="num">${pilNb(l.depot)}</td><td class="num">${pilNb(l.stock_web)}</td>
+      <td class="num">${remRos(l.ros_mag, 2)}<br><span style="color:var(--pil-doux)">${pilNb(l.porteurs)} mag.</span></td><td class="num">${remRos(l.ros_web, 1)}</td><td class="num"><b>${remRos(l.ros_reseau, 1)}</b></td>
       <td class="num">${l.couv == null ? "aucune vente" : Number(l.couv).toLocaleString("fr-FR") + " sem."}${l.couv_pose != null ? `<br><span style="color:var(--pil-doux)">${Number(l.couv_pose).toLocaleString("fr-FR")} à la validation</span>` : ""}</td>
       <td class="num">${l.pratique == null ? "—" : Number(l.pratique) > 0 ? "−" + l.pratique + " %" : "0 %"}</td>
       <td class="num">${l.actuel == null ? "—" : "−" + l.actuel + " %"}${l.actuel_aff != null ? `<br><span style="color:var(--pil-doux)">affiliés −${l.actuel_aff} %</span>` : ""}</td>
@@ -14873,6 +14876,7 @@ function remPropTable() {
     ${L.length > vues.length ? `<button class="puce-claire" onclick="remEtat().pn += 200; remPropTable()">Afficher la suite</button>` : ""}`;
   remPropBarre();
 }
+const remRos = (v, d) => v == null ? "—" : Number(v).toLocaleString("fr-FR", { maximumFractionDigits: d });
 const remPrix = l => remPct(l) ? `<b>${affEur(Math.round(Number(l.base) * (100 - remPct(l))) / 100)}</b><br><span style="color:var(--pil-doux)">au lieu de ${affEur(l.base)}</span>${remPerte(l) ? `<br><span style="color:var(--pil-rouge)">à perte</span>` : ""}` : `<b>${affEur(l.base)}</b><br>fin de la remise`;
 function remPropCocher(i, on) { const l = remProps()[i], R = remEtat(); if (!l) return; on ? R.pc.add(l.reference) : R.pc.delete(l.reference); remPropBarre(); }
 function remPropTout(on) { const R = remEtat(); remProps().forEach(l => on ? R.pc.add(l.reference) : R.pc.delete(l.reference)); remPropTable(); }
@@ -14913,9 +14917,9 @@ async function remRefuser(bouton, annuler) {
 }
 function remPropExporter() {
   const L = remProps(); if (!L.length) { alert("Rien à exporter."); return; }
-  telechargerXlsx(`PROPOSITIONS_REMISES_${affIso(new Date()).replace(/-/g, "")}.xlsx`, [{ nom: "Propositions", gras: [1], figer: 1, largeurs: [20, 16, 36, 14, 12, 26, 12, 12, 10, 10, 10, 14, 12, 12, 12, 12, 14],
-    lignes: [["Référence", "Marque", "Désignation", "Rayon", "Saison", "Règle", "Stock succ.", "Stock affiliés", "Stock magasins réseau", "Stock central", `Vendu ${remEtat().propJours} j`, "Couverture (sem.)", "Constatée %", "En place %", "Proposé %", "Prix de base", "Prix proposé"],
-      ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.rayon || "", l.saison || "", REM_REGLES[l.regle] || "", l.stock_succ, l.stock_aff, l.stock, l.depot, l.vendu, l.couv ?? "aucune vente", l.pratique ?? "", l.actuel ?? "", remPct(l), l.base, Math.round(Number(l.base) * (100 - remPct(l))) / 100])] }]);
+  telechargerXlsx(`PROPOSITIONS_REMISES_${affIso(new Date()).replace(/-/g, "")}.xlsx`, [{ nom: "Propositions", gras: [1], figer: 1, largeurs: [20, 16, 36, 14, 12, 26, 12, 12, 12, 10, 10, 12, 12, 12, 10, 10, 10, 14, 12, 12, 12, 12, 14],
+    lignes: [["Référence", "Marque", "Désignation", "Rayon", "Saison", "Règle", "Stock succ.", "Stock affiliés", "Stock central", "Stock web", "Stock total", `Vendu mag. ${remEtat().propJours} j`, `Vendu web ${remEtat().propJours} j`, "Magasins qui l'ont", "ROS mag", "ROS web", "ROS réseau", "Couverture (sem.)", "Constatée %", "En place %", "Proposé %", "Prix de base", "Prix proposé"],
+      ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.rayon || "", l.saison || "", REM_REGLES[l.regle] || "", l.stock_succ, l.stock_aff, l.depot, l.stock_web, l.stock, l.vendu_mag, l.vendu_web, l.porteurs, l.ros_mag ?? "", l.ros_web, l.ros_reseau, l.couv ?? "aucune vente", l.pratique ?? "", l.actuel ?? "", remPct(l), l.base, Math.round(Number(l.base) * (100 - remPct(l))) / 100])] }]);
 }
 function remDessinerPose() {
   const z = document.getElementById("rem-pose"), R = remEtat(); if (!z) return;
