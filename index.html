@@ -14828,7 +14828,7 @@ function remDessinerProp() {
   const T = d.lignes, nb = s => T.filter(l => s === "refusee" ? l.refusee : !l.refusee && (!s || l.sens === s)).length, ec = d.ecartes || {}, n = c => pilNb(ec[c]?.refs || 0);
   const marques = [...new Set(T.map(l => l.marque).filter(Boolean))].sort();
   z.innerHTML = `<h2>Propositions à valider</h2>
-    <div class="pil-aide">Rien n'est appliqué tant que vous n'avez pas validé. <b>Ancien stock</b> (saisons avant 26 Q1) −50 %, <b>26 Q1</b> −40 %, <b>26 Q2</b> −30 %, <b>le reste</b> −20 % si le réseau a plus de 13 semaines de stock.
+    <div class="pil-aide">Rien n'est appliqué tant que vous n'avez pas validé. <b>Ancien stock</b> (saisons avant 26 Q1) −50 %, <b>26 Q1</b> −40 %, <b>26 Q2</b> −30 %, <b>le reste</b> −20 % si le réseau a plus de 13 semaines de stock (magasins + central${d.central_maj ? `, stock central du ${affJour(d.central_maj)}` : ""}).
       Sans proposition : ${n("news")} nouveautés (première vente il y a moins de 8 semaines, ou saison 27), ${n("tourne")} produits sous 13 semaines, ${n("jamais")} jamais vendus et ${n("verifier")} sans prix, sans saison ou fournitures.</div>
     <div class="pil-aide"><b>Baisse</b> : proposée quand une remise est en place depuis au moins 14 jours et que la couverture est descendue à 13 semaines ou moins : 10 points de moins sur les anciennes saisons, fin de la remise sur le reste.</div>
     ${R.msgProp ? `<div class="pil-aide" role="status">${R.msgProp}</div>` : ""}
@@ -14859,11 +14859,11 @@ function remPropTable() {
   const z = document.getElementById("rem-prop-table"), R = remEtat(), L = remProps(), vues = L.slice(0, R.pn); if (!z) return;
   z.innerHTML = !L.length ? `<div class="pil-vide">Aucune proposition dans ce choix.</div>` : `<div style="overflow-x:auto"><table class="pil-table"><thead><tr>
       <th><input type="checkbox" aria-label="Tout sélectionner" title="Sélectionner les ${pilNb(L.length)} propositions du filtre" ${L.every(l => R.pc.has(l.reference)) ? "checked" : ""} onchange="remPropTout(this.checked)"></th>
-      <th>Produit</th><th>Règle</th><th class="num">Stock succ.</th><th class="num">Stock affiliés</th><th class="num">Vendu</th><th class="num">Couverture</th><th class="num">Remise constatée</th><th class="num">En place</th><th class="num">Proposé</th><th class="num">Prix</th></tr></thead><tbody>
+      <th>Produit</th><th>Règle</th><th class="num">Stock succ.</th><th class="num">Stock affiliés</th><th class="num">Stock central</th><th class="num">Vendu</th><th class="num">Couverture</th><th class="num">Remise constatée</th><th class="num">En place</th><th class="num">Proposé</th><th class="num">Prix</th></tr></thead><tbody>
     ${vues.map((l, i) => `<tr><td><input type="checkbox" aria-label="Choisir ${echapperHTML(l.reference)}" data-i="${i}" ${R.pc.has(l.reference) ? "checked" : ""} onchange="remPropCocher(${i}, this.checked)"></td>
       <td><b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}</span></td>
       <td>${REM_REGLES[l.regle] || ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.saison || "")}</span></td>
-      <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${pilNb(l.stock_aff)}</td><td class="num">${pilNb(l.vendu)}</td>
+      <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${pilNb(l.stock_aff)}</td><td class="num">${pilNb(l.depot)}</td><td class="num">${pilNb(l.vendu)}</td>
       <td class="num">${l.couv == null ? "aucune vente" : Number(l.couv).toLocaleString("fr-FR") + " sem."}${l.couv_pose != null ? `<br><span style="color:var(--pil-doux)">${Number(l.couv_pose).toLocaleString("fr-FR")} à la validation</span>` : ""}</td>
       <td class="num">${l.pratique == null ? "—" : Number(l.pratique) > 0 ? "−" + l.pratique + " %" : "0 %"}</td>
       <td class="num">${l.actuel == null ? "—" : "−" + l.actuel + " %"}${l.actuel_aff != null ? `<br><span style="color:var(--pil-doux)">affiliés −${l.actuel_aff} %</span>` : ""}</td>
@@ -14914,7 +14914,7 @@ async function remRefuser(bouton, annuler) {
 function remPropExporter() {
   const L = remProps(); if (!L.length) { alert("Rien à exporter."); return; }
   telechargerXlsx(`PROPOSITIONS_REMISES_${affIso(new Date()).replace(/-/g, "")}.xlsx`, [{ nom: "Propositions", gras: [1], figer: 1, largeurs: [20, 16, 36, 14, 12, 26, 12, 12, 10, 10, 10, 14, 12, 12, 12, 12, 14],
-    lignes: [["Référence", "Marque", "Désignation", "Rayon", "Saison", "Règle", "Stock succ.", "Stock affiliés", "Stock réseau", "Dépôt", `Vendu ${remEtat().propJours} j`, "Couverture (sem.)", "Constatée %", "En place %", "Proposé %", "Prix de base", "Prix proposé"],
+    lignes: [["Référence", "Marque", "Désignation", "Rayon", "Saison", "Règle", "Stock succ.", "Stock affiliés", "Stock magasins réseau", "Stock central", `Vendu ${remEtat().propJours} j`, "Couverture (sem.)", "Constatée %", "En place %", "Proposé %", "Prix de base", "Prix proposé"],
       ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.rayon || "", l.saison || "", REM_REGLES[l.regle] || "", l.stock_succ, l.stock_aff, l.stock, l.depot, l.vendu, l.couv ?? "aucune vente", l.pratique ?? "", l.actuel ?? "", remPct(l), l.base, Math.round(Number(l.base) * (100 - remPct(l))) / 100])] }]);
 }
 function remDessinerPose() {
