@@ -1596,11 +1596,12 @@
   .pil-bornes { display: grid; grid-template-columns: 220px 1fr 170px; gap: 14px; font-size: 11px; color: #8a8a8a; border-bottom: 1px solid #e6e6e6; padding-bottom: 6px; }
   .pil-bornes div:nth-child(2) { display: flex; justify-content: space-between; }
   .pil-vide { color: #8a8a8a; font-size: 13px; padding: 8px 0; }
-  #vue-affilie input[type="text"], #vue-affilie input[type="date"], #vue-affilie select { background: var(--pil-surface2); color: var(--pil-encre); border: 1px solid var(--pil-trait);
+  #vue-affilie :is(input[type="text"], input[type="date"], input[type="number"], input[type="search"], textarea, select) { background: var(--pil-surface2); color: var(--pil-encre); border: 1px solid var(--pil-trait);
     border-radius: 6px; padding: 6px 8px; font: inherit; color-scheme: dark; }
   #vue-affilie input[type="file"] { color: var(--pil-doux); font: inherit; max-width: 100%; }
-  #vue-affilie input:focus-visible, #vue-affilie select:focus-visible { outline: 2px solid var(--pil-accent); outline-offset: 1px; }
+  #vue-affilie :is(input, textarea, select):focus-visible { outline: 2px solid var(--pil-accent); outline-offset: 1px; }
   #vue-affilie .pil-carte h2 { margin-top: 0; }
+  #vue-affilie .pil-carte .dash-ligne { margin: 8px 0; }
   #aff-dec-table .pil-photo .vide { height: 40px; min-height: 0; padding: 0; opacity: .12; }
   .pil-photo { width: 44px; }
   .pil-photo img, .pil-photo .vide { display: block; width: 40px; height: 40px; object-fit: contain; background: #f6f6f5; border-radius: 6px; }
@@ -14396,7 +14397,7 @@ const affGreel = () => estAdmin || AFF.gestion === true;
 // Une promo sans date de fin porte la date conventionnelle 2099-12-31 en base.
 const affSansFin = iso => String(iso || "") >= "2099", affFin = iso => affSansFin(iso) ? "sans fin" : affJour(iso);
 const affG = () => !AFF.vueMag && affGreel(), affC = () => !AFF.vueMag && (estAdmin || AFF.cout === true);
-function affVue(magasin) { AFF.vueMag = !!magasin; if (AFF.vueMag && AFF.onglet === "decisions") AFF.onglet = "versements"; AFF.releve = null; rendreAffilie(); }
+function affVue(magasin) { AFF.vueMag = !!magasin; if (AFF.vueMag && ["decisions", "remises"].includes(AFF.onglet)) AFF.onglet = "versements"; AFF.releve = null; rendreAffilie(); }
 // Le lien du menu n'apparaît que pour qui a au moins un magasin affilié (droits calculés en SQL).
 async function activerLienAffilie() {
   try {
@@ -14455,13 +14456,16 @@ async function rendreAffilie() {
 }
 function affOnglets() {
   const z = document.getElementById("aff-onglets");
-  if (z) z.innerHTML = AFF_ONGLETS.concat(affG() ? [["decisions", "Décisions remises"]] : []).map(([c, l]) => `<a href="javascript:void 0" class="${AFF.onglet === c ? "on" : ""}" onclick="affOnglet('${c}')">${l}</a>`).join("");
+  if (z) z.innerHTML = AFF_ONGLETS.concat(affG() ? [["decisions", "Décisions remises"]] : [], affRem() ? [["remises", "Remises succ. + affiliés"]] : []).map(([c, l]) => `<a href="javascript:void 0" class="${AFF.onglet === c ? "on" : ""}" onclick="affOnglet('${c}')">${l}</a>`).join("");
 }
 function affOnglet(c) { AFF.onglet = c; AFF.releve = null; affOnglets(); affFiltres(); affCharger(); }
 function affFiltres() {
   const z = document.getElementById("aff-filtres");
   if (!z) return;
   const { du, au } = affDates(), auj = affIso(new Date());
+  // l'onglet commun a son propre choix de magasins
+  z.style.display = AFF.onglet === "remises" ? "none" : "";
+  if (AFF.onglet === "remises") { z.innerHTML = ""; return; }
   z.innerHTML = `
     ${AFF.magasins.length > 1 ? `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Magasin :</span>
       ${AFF.magasins.map((m, i) => `<button class="puce-claire dash-chip${AFF.magasin === m.code ? " on" : ""}" onclick="affChoisir(${i})">${echapperHTML(m.nom || m.code)}</button>`).join("")}</div>`
@@ -14507,6 +14511,7 @@ const affErreur = e => `<div class="pil-vide">Chargement impossible : ${echapper
 function affCharger() {
   if (AFF.onglet === "promos") return affChargerPromos();
   if (AFF.onglet === "decisions" && affG()) return affChargerDecisions();
+  if (AFF.onglet === "remises" && affRem()) return remCharger();
   if (AFF.onglet === "releves") return AFF.releve ? affOuvrirReleve(AFF.releve) : affChargerReleves();
   return affChargerVersements();
 }
@@ -14716,23 +14721,29 @@ function affDateFichier(v) {
   if ((m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/))) return `${m[3].length === 2 ? "20" + m[3] : m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
   return null;
 }
-async function affImporterPromos() {
-  const f = document.getElementById("aff-fichier")?.files?.[0];
-  if (!f) { affDessinerPromos("Choisissez d'abord un fichier."); return; }
+// Lit un fichier de remises (Excel ou CSV) et rend les lignes prêtes à enregistrer ; lève une erreur lisible sinon.
+async function affLireFichierRemises(f) {
   let lignes;
   try {
     if (/\.xlsx$/i.test(f.name)) lignes = (await lireXlsx(await f.arrayBuffer()))[0]?.lignes || [];
     else { const t = await f.text(), brutes = t.replace(/^﻿/, "").split(/\r?\n/).filter(l => l.trim()); const sep = [";", "\t", ","].map(s => [s, (brutes[0] || "").split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
       lignes = brutes.map(l => l.split(sep).map(c => c.replace(/^"|"$/g, ""))); }
-  } catch (e) { affDessinerPromos("Fichier illisible : " + echapperHTML(e.message || "")); return; }
+  } catch (e) { throw new Error("Fichier illisible : " + (e.message || "")); }
   const norme = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z%]/g, "");
   const tete = (lignes[0] || []).map(norme), col = (...noms) => tete.findIndex(c => noms.includes(c));
   const iRef = col("reference", "ref"), iPrix = col("prixautorise", "prix"), iPct = col("remise%", "remise", "%"), iDu = col("du", "debut", "datedebut"), iAu = col("au", "fin", "datefin"), iNote = col("note", "commentaire");
-  if (iRef < 0 || (iPrix < 0 && iPct < 0) || iDu < 0) { affDessinerPromos("Colonnes attendues : Référence, Prix autorisé ou Remise %, Du (et Au si la promo a une date de fin)."); return; }
+  if (iRef < 0 || (iPrix < 0 && iPct < 0) || iDu < 0) throw new Error("Colonnes attendues : Référence, Prix autorisé ou Remise %, Du (et Au si la promo a une date de fin).");
   const nombre = v => { const n = parseFloat(String(v ?? "").replace(/\s|€|%/g, "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
   const rows = lignes.slice(1).filter(l => String(l[iRef] ?? "").trim()).map(l => ({ reference: String(l[iRef]).trim(), prix_autorise: iPrix >= 0 ? nombre(l[iPrix]) : null,
     remise_pct: iPct >= 0 ? nombre(l[iPct]) : null, du: affDateFichier(l[iDu]), au: iAu >= 0 && String(l[iAu] ?? "").trim() ? affDateFichier(l[iAu]) : null, note: iNote >= 0 ? String(l[iNote] ?? "") : "" }));
-  if (!rows.length) { affDessinerPromos("Aucune ligne à importer dans ce fichier."); return; }
+  if (!rows.length) throw new Error("Aucune ligne à importer dans ce fichier.");
+  return rows;
+}
+async function affImporterPromos() {
+  const f = document.getElementById("aff-fichier")?.files?.[0];
+  if (!f) { affDessinerPromos("Choisissez d'abord un fichier."); return; }
+  let rows;
+  try { rows = await affLireFichierRemises(f); } catch (e) { affDessinerPromos(echapperHTML(e.message || "")); return; }
   try {
     const r = await api("/rest/v1/rpc/affil_promos_importer", { corps: { p_rows: rows, p_magasin: document.getElementById("aff-pour-tous")?.checked ? null : AFF.magasin } });
     const rej = r.rejets || [];
@@ -14748,6 +14759,298 @@ async function affSupprimerPromo(id, bouton) {
   if (bouton.dataset.sur !== "1") { bouton.dataset.sur = "1"; bouton.textContent = "Confirmer"; return; }
   try { await api("/rest/v1/rpc/affil_promo_supprimer", { corps: { p_id: id } }); await affChargerPromos(); }
   catch (e) { affDessinerPromos("Suppression impossible : " + echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))); }
+}
+
+/* ----- Remises des succursales et des affiliés, posées au même endroit (admins) -----
+   Une pose écrit la même remise dans la liste des succursales (remises_succ) et dans celle des affiliés (promos_autorisees).
+   Les mails des succursales sont réglés magasin par magasin (succ_alertes) et coupés tant qu'on ne les active pas. */
+let REM = null;
+const affRem = () => estAdmin && !AFF.vueMag;
+function remEtat() {
+  if (!REM) REM = { sous: "propositions", prop: null, propJours: 56, sens: "", regle: "", marque: "", pq: "", pn: 60, pct: "", pcts: new Map(), pc: new Set(), pdu: affIso(new Date()), pau: "", msgProp: "", toutes: true, succ: new Set(), aff: new Set(AFF.magasins.map(m => m.code)), refs: "", rpct: "", du: affIso(new Date()), au: "", note: "", liste: [], suivi: [], q: "", voirTout: false, coches: new Set(), detail: null, message: "", msgMail: "" };
+  return REM;
+}
+const remErr = e => echapperHTML((e.donnees?.erreur || e.donnees?.message || e.message || "").slice(0, 240));
+function remSemaine() { const a = new Date(), b = new Date(); a.setDate(a.getDate() - 1); b.setDate(b.getDate() - 7); return { du: affIso(b), au: affIso(a) }; }
+const REM_SOUS = [["propositions", "Propositions à valider"], ["saisie", "Saisir ou importer"], ["encours", "Remises en cours"], ["mails", "Mails des succursales"]];
+function remSous(c) { remGarder(); const R = remEtat(); R.sous = c; R.detail = null; R.message = ""; R.msgMail = ""; R.msgProp = ""; remCharger(); }
+async function remCharger() {
+  const corps = document.getElementById("aff-corps"); if (!corps) return;
+  const R = remEtat(), jeton = ++AFF.chargement, p = remSemaine();
+  const tete = `<div class="dash-ligne" style="margin-bottom:14px">${REM_SOUS.map(([c, l]) => `<button class="puce-claire dash-chip${R.sous === c ? " on" : ""}" onclick="remSous('${c}')">${l}</button>`).join("")}</div>`;
+  corps.innerHTML = tete + `<div class="pil-vide">${R.sous === "propositions" && !R.prop ? "Calcul des propositions…" : "Chargement…"}</div>`;
+  try {
+    const [liste, suivi, prop] = await Promise.all([
+      R.sous === "encours" ? api("/rest/v1/rpc/remises_liste", { corps: {} }) : R.liste,
+      R.sous === "mails" || !R.suivi.length ? api("/rest/v1/rpc/remises_succ_suivi", { corps: { p_du: p.du, p_au: p.au } }) : R.suivi,
+      R.sous === "propositions" && !R.prop ? api("/rest/v1/rpc/remises_propositions", { corps: { p_jours: R.propJours } }) : R.prop]);
+    if (jeton !== AFF.chargement) return;
+    R.liste = liste || []; R.suivi = suivi || []; R.prop = prop; R.coches.clear();
+  } catch (e) { if (jeton === AFF.chargement) corps.innerHTML = tete + affErreur(e); return; }
+  corps.innerHTML = tete + (R.sous === "propositions" ? `<div class="pil-carte" id="rem-prop"></div>` : R.sous === "saisie" ? `<div class="pil-carte" id="rem-pose"></div>`
+    : R.sous === "encours" ? `<div class="pil-carte" id="rem-liste"></div>` : `<div class="pil-carte" id="rem-mails"></div><div id="rem-detail"></div>`);
+  if (R.sous === "propositions") remDessinerProp(); else if (R.sous === "saisie") remDessinerPose(); else if (R.sous === "encours") remDessinerListe(); else remDessinerMails();
+}
+function remGarder() {   // ce qui est saisi survit au redessin
+  const R = remEtat(), v = id => document.getElementById(id)?.value;
+  if (!document.getElementById("rem-refs")) return;
+  R.refs = v("rem-refs"); R.rpct = v("rem-pct"); R.du = v("rem-du"); R.au = v("rem-au"); R.note = v("rem-note");
+}
+function remPortee(genre, code) {
+  remGarder();
+  const R = remEtat();
+  if (genre === "toutes") { R.toutes = !R.toutes; R.succ.clear(); }
+  else if (genre === "succ") { R.toutes = false; R.succ.has(code) ? R.succ.delete(code) : R.succ.add(code); }
+  else R.aff.has(code) ? R.aff.delete(code) : R.aff.add(code);
+  if (R.sous === "propositions") remDessinerProp(); else remDessinerPose();
+}
+function remMagasins() {
+  const R = remEtat(), puce = (on, action, nom) => `<button class="puce-claire dash-chip${on ? " on" : ""}" aria-pressed="${!!on}" onclick="${action}">${echapperHTML(nom)}</button>`;
+  return `<div class="dash-ligne"><span class="compte-produits" style="margin:0">Succursales :</span>${puce(R.toutes, "remPortee('toutes')", "Toutes")}
+      ${R.suivi.map(m => puce(R.succ.has(m.code), `remPortee('succ','${echapperHTML(m.code)}')`, m.nom)).join("")}</div>
+    <div class="dash-ligne"><span class="compte-produits" style="margin:0">Affiliés :</span>${AFF.magasins.map(m => puce(R.aff.has(m.code), `remPortee('aff','${echapperHTML(m.code)}')`, m.nom || m.code)).join("")}</div>`;
+}
+const remOu = () => { const R = remEtat(); return [R.toutes ? "toutes les succursales" : R.succ.size ? `${R.succ.size} succursale${R.succ.size > 1 ? "s" : ""}` : "", R.aff.size ? `${R.aff.size} affilié${R.aff.size > 1 ? "s" : ""}` : ""].filter(Boolean).join(" et "); };
+
+/* Propositions : calculées en base (remises_propositions), rien n'est posé tant qu'on n'a pas validé.
+   Le pourcentage se change ligne par ligne ou sur toute la sélection ; 0 % = arrêter la remise. */
+const REM_REGLES = { ancien: "Ancien stock", q1: "26 Q1", q2: "26 Q2", couv: "Couverture > 3 mois", tourne: "Couverture repassée sous 3 mois", news: "Nouveauté", jamais: "Jamais vendu" };
+const REM_SENS = { nouvelle: "Nouvelles", hausse: "Hausses", baisse: "Baisses", refusee: "Refusées" };
+const remPct = l => { const p = remEtat().pcts.get(l.reference); return p == null ? Number(l.propose) : p; };
+const remPerte = l => l.max_aff != null && remPct(l) > Number(l.max_aff) && remEtat().aff.size > 0;
+function remProps() {
+  const R = remEtat(), q = R.pq.trim().toLowerCase();
+  return (R.prop?.lignes || []).filter(l => (R.sens === "refusee" ? l.refusee : !l.refusee && (!R.sens || l.sens === R.sens)) && (!R.regle || l.regle === R.regle) && (!R.marque || l.marque === R.marque)
+    && (!q || `${l.reference} ${l.designation || ""} ${l.marque || ""} ${l.rayon || ""} ${l.saison || ""}`.toLowerCase().includes(q)));
+}
+function remDessinerProp() {
+  const z = document.getElementById("rem-prop"), R = remEtat(), d = R.prop; if (!z || !d) return;
+  const T = d.lignes, nb = s => T.filter(l => s === "refusee" ? l.refusee : !l.refusee && (!s || l.sens === s)).length, ec = d.ecartes || {}, n = c => pilNb(ec[c]?.refs || 0);
+  const marques = [...new Set(T.map(l => l.marque).filter(Boolean))].sort();
+  z.innerHTML = `<h2>Propositions à valider</h2>
+    <div class="pil-aide">Rien n'est appliqué tant que vous n'avez pas validé. <b>Ancien stock</b> (saisons avant 26 Q1) −50 %, <b>26 Q1</b> −40 %, <b>26 Q2</b> −30 %, <b>le reste</b> −20 % si le réseau a plus de 13 semaines de stock.
+      Sans proposition : ${n("news")} nouveautés (première vente il y a moins de 8 semaines, ou saison 27), ${n("tourne")} produits sous 13 semaines, ${n("jamais")} jamais vendus et ${n("verifier")} sans prix, sans saison ou fournitures.</div>
+    <div class="pil-aide"><b>Baisse</b> : proposée quand une remise est en place depuis au moins 14 jours et que la couverture est descendue à 13 semaines ou moins : 10 points de moins sur les anciennes saisons, fin de la remise sur le reste.</div>
+    ${R.msgProp ? `<div class="pil-aide" role="status">${R.msgProp}</div>` : ""}
+    <div class="dash-ligne"><span class="compte-produits" style="margin:0">Couverture calculée sur :</span>${[[28, "4 semaines"], [56, "8 semaines"], [91, "13 semaines"]].map(([j, l]) => `<button class="puce-claire dash-chip${R.propJours === j ? " on" : ""}" onclick="remJours(${j})">${l}</button>`).join("")}</div>
+    <div class="dash-ligne">${[["", "Toutes"], ...Object.entries(REM_SENS)].map(([c, l]) => `<button class="puce-claire dash-chip${R.sens === c ? " on" : ""}" onclick="remFiltre('sens','${c}')">${l} (${pilNb(nb(c))})</button>`).join("")}</div>
+    <div class="dash-ligne"><select aria-label="Règle" onchange="remFiltre('regle', this.value)"><option value="">Toutes les règles</option>${Object.entries(REM_REGLES).filter(([c]) => T.some(l => l.regle === c)).map(([c, l]) => `<option value="${c}" ${R.regle === c ? "selected" : ""}>${l}</option>`).join("")}</select>
+      <select aria-label="Marque" onchange="remFiltre('marque', this.value)"><option value="">Toutes les marques</option>${marques.map(m => `<option ${R.marque === m ? "selected" : ""}>${echapperHTML(m)}</option>`).join("")}</select>
+      <input type="search" aria-label="Chercher une proposition" placeholder="Référence, produit, saison" value="${echapperHTML(R.pq)}" oninput="remEtat().pq = this.value; remEtat().pn = 60; remPropTable()" style="width:240px;max-width:100%">
+      <button class="puce-claire" onclick="remPropExporter()">Exporter en Excel</button></div>
+    <h3>Appliquer à</h3>${remMagasins()}
+    ${R.aff.size ? `<div class="pil-aide"><b>Chez un affilié, la remise change le montant facturé</b> : Footkorner touche 65 % du prix remisé. « À perte » signale les produits qui passeraient sous notre prix d'achat chez un affilié qui les a en stock.</div>` : ""}
+    <div class="dash-ligne" id="rem-prop-barre" style="align-items:center"></div><div id="rem-prop-table"></div>`;
+  remPropTable();
+}
+function remFiltre(cle, v) { const R = remEtat(); R[cle] = v; R.pn = 60; R.pc.clear(); remDessinerProp(); }
+function remJours(j) { const R = remEtat(); R.propJours = j; R.prop = null; R.pc.clear(); R.pcts.clear(); remCharger(); }
+function remPropBarre() {
+  const z = document.getElementById("rem-prop-barre"), R = remEtat(); if (!z) return;
+  const n = R.pc.size, off = n ? "" : "disabled style=\"opacity:.45\"", auj = affIso(new Date());
+  z.innerHTML = `<b>${pilNb(n)} sélectionnée${n > 1 ? "s" : ""}</b>
+    <label class="compte-produits" style="margin:0">Changer la remise <input type="number" id="rem-masse" min="0" max="90" style="width:64px"> %</label><button class="puce-claire" onclick="remMasse()" ${off}>Appliquer à la sélection</button>
+    <label class="compte-produits" style="margin:0">du <input type="date" value="${R.pdu}" min="${auj}" onchange="remEtat().pdu = this.value"></label>
+    <label class="compte-produits" style="margin:0">au <input type="date" value="${R.pau}" min="${auj}" onchange="remEtat().pau = this.value" title="Vide = sans date de fin"></label>
+    <button class="puce-claire forte" onclick="remValider(this)" ${off}>Valider</button>
+    ${R.sens === "refusee" ? `<button class="puce-claire" onclick="remRefuser(this, true)" ${off}>Remettre en proposition</button>` : `<button class="puce-claire" onclick="remRefuser(this, false)" ${off}>Refuser</button>`}`;
+}
+function remPropTable() {
+  const z = document.getElementById("rem-prop-table"), R = remEtat(), L = remProps(), vues = L.slice(0, R.pn); if (!z) return;
+  z.innerHTML = !L.length ? `<div class="pil-vide">Aucune proposition dans ce choix.</div>` : `<div style="overflow-x:auto"><table class="pil-table"><thead><tr>
+      <th><input type="checkbox" aria-label="Tout sélectionner" title="Sélectionner les ${pilNb(L.length)} propositions du filtre" ${L.every(l => R.pc.has(l.reference)) ? "checked" : ""} onchange="remPropTout(this.checked)"></th>
+      <th>Produit</th><th>Règle</th><th class="num">Stock succ.</th><th class="num">Stock affiliés</th><th class="num">Vendu</th><th class="num">Couverture</th><th class="num">Remise constatée</th><th class="num">En place</th><th class="num">Proposé</th><th class="num">Prix</th></tr></thead><tbody>
+    ${vues.map((l, i) => `<tr><td><input type="checkbox" aria-label="Choisir ${echapperHTML(l.reference)}" data-i="${i}" ${R.pc.has(l.reference) ? "checked" : ""} onchange="remPropCocher(${i}, this.checked)"></td>
+      <td><b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}</span></td>
+      <td>${REM_REGLES[l.regle] || ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.saison || "")}</span></td>
+      <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${pilNb(l.stock_aff)}</td><td class="num">${pilNb(l.vendu)}</td>
+      <td class="num">${l.couv == null ? "aucune vente" : Number(l.couv).toLocaleString("fr-FR") + " sem."}${l.couv_pose != null ? `<br><span style="color:var(--pil-doux)">${Number(l.couv_pose).toLocaleString("fr-FR")} à la validation</span>` : ""}</td>
+      <td class="num">${l.pratique == null ? "—" : Number(l.pratique) > 0 ? "−" + l.pratique + " %" : "0 %"}</td>
+      <td class="num">${l.actuel == null ? "—" : "−" + l.actuel + " %"}${l.actuel_aff != null ? `<br><span style="color:var(--pil-doux)">affiliés −${l.actuel_aff} %</span>` : ""}</td>
+      <td class="num" style="white-space:nowrap">− <input type="number" min="0" max="90" aria-label="Remise ${echapperHTML(l.reference)}" value="${remPct(l)}" onchange="remPctLigne(${i}, this)" style="width:58px"> %</td>
+      <td class="num" id="rem-px-${i}">${remPrix(l)}</td></tr>`).join("")}</tbody></table></div>
+    <div class="pil-aide" style="margin-top:10px">${pilNb(vues.length)} affichées sur ${pilNb(L.length)}. La case du haut sélectionne tout le filtre. « Remise constatée » : remise moyenne déjà faite en succursale sur la période.</div>
+    ${L.length > vues.length ? `<button class="puce-claire" onclick="remEtat().pn += 200; remPropTable()">Afficher la suite</button>` : ""}`;
+  remPropBarre();
+}
+const remPrix = l => remPct(l) ? `<b>${affEur(Math.round(Number(l.base) * (100 - remPct(l))) / 100)}</b><br><span style="color:var(--pil-doux)">au lieu de ${affEur(l.base)}</span>${remPerte(l) ? `<br><span style="color:var(--pil-rouge)">à perte</span>` : ""}` : `<b>${affEur(l.base)}</b><br>fin de la remise`;
+function remPropCocher(i, on) { const l = remProps()[i], R = remEtat(); if (!l) return; on ? R.pc.add(l.reference) : R.pc.delete(l.reference); remPropBarre(); }
+function remPropTout(on) { const R = remEtat(); remProps().forEach(l => on ? R.pc.add(l.reference) : R.pc.delete(l.reference)); remPropTable(); }
+function remPctLigne(i, champ) {
+  const l = remProps()[i], R = remEtat(), v = Math.round(Number(champ.value)); if (!l) return;
+  if (champ.value === "" || !(v >= 0 && v <= 90)) { champ.value = remPct(l); return; }
+  champ.value = v; R.pcts.set(l.reference, v); document.getElementById("rem-px-" + i).innerHTML = remPrix(l);
+}
+function remMasse() { const R = remEtat(), c = document.getElementById("rem-masse"), v = Math.round(Number(c?.value)); if (!c || c.value === "" || !(v >= 0 && v <= 90)) { c?.focus(); return; } R.pc.forEach(r => R.pcts.set(r, v)); remPropTable(); }
+async function remValider(bouton) {
+  const R = remEtat(), S = R.prop.lignes.filter(l => R.pc.has(l.reference)); if (!S.length) return;
+  if (!R.toutes && !R.succ.size && !R.aff.size) { alert("Choisissez au moins un magasin."); return; }
+  if (!R.pdu || (R.pau && R.pau < R.pdu)) { alert("Les dates ne sont pas valables."); return; }
+  const zero = S.filter(l => remPct(l) === 0).length, perte = S.filter(remPerte).length, pose = S.length - zero;
+  if (!confirm(`${pose ? `Poser ${pilNb(pose)} remise${pose > 1 ? "s" : ""}` : ""}${pose && zero ? " et en " : zero ? "En " : ""}${zero ? `arrêter ${pilNb(zero)} ce soir` : ""} pour ${remOu()} ?\n\n${pose ? `Du ${affJour(R.pdu)} ${R.pau ? "au " + affJour(R.pau) : "sans date de fin"}.` : ""}${perte ? `\n\nAttention : ${pilNb(perte)} produit${perte > 1 ? "s" : ""} sous notre prix d'achat chez un affilié.` : ""}`)) return;
+  bouton.disabled = true;
+  const t = { posees: 0, arretees: 0, rejets: [] }; let fait = 0;
+  try {
+    for (let i = 0; i < S.length; i += 400) {   // par paquets : une grosse sélection dépasserait le temps accordé
+      bouton.textContent = `Enregistrement ${pilNb(i)} / ${pilNb(S.length)}`;
+      const lot = S.slice(i, i + 400), r = await api("/rest/v1/rpc/remises_valider", { corps: { p_rows: lot.map(l => ({ reference: l.reference, pct: remPct(l), couv: l.couv })), p_toutes_succ: R.toutes, p_succ: [...R.succ], p_affilies: [...R.aff], p_du: R.pdu, p_au: R.pau || null } });
+      t.posees += Number(r.posees || 0); t.arretees += Number(r.arretees || 0); t.rejets.push(...(r.rejets || [])); fait += lot.length;
+    }
+    R.msgProp = `<b>${pilNb(t.posees)} remise${t.posees > 1 ? "s posées" : " posée"}</b>${t.arretees ? `, ${pilNb(t.arretees)} arrêtée(s) ce soir` : ""} pour ${remOu()}.${t.rejets.length ? ` ${t.rejets.length} refusée(s) : ` + t.rejets.slice(0, 10).map(x => `${echapperHTML(x.reference || "?")} (${echapperHTML(x.motif || "")})`).join(", ") : ""}`;
+  } catch (e) { R.msgProp = `<b style="color:var(--pil-rouge)">Arrêt après ${pilNb(fait)} produit(s) sur ${pilNb(S.length)} : ${remErr(e)}</b>`; }
+  R.prop = null; R.pc.clear(); R.pcts.clear(); AFF.promos = null; AFF.dec = null;
+  await remCharger();
+}
+async function remRefuser(bouton, annuler) {
+  const R = remEtat(), S = R.prop.lignes.filter(l => R.pc.has(l.reference)); if (!S.length) return;
+  bouton.disabled = true;
+  try {
+    await api("/rest/v1/rpc/remises_refuser", { corps: { p_rows: S.map(l => ({ reference: l.reference, propose: l.propose })), p_annuler: annuler } });
+    S.forEach(l => { l.refusee = !annuler; R.pcts.delete(l.reference); }); R.pc.clear();
+    R.msgProp = annuler ? `${pilNb(S.length)} remise(s) de nouveau en proposition.` : `${pilNb(S.length)} proposition(s) refusée(s). Elles ne reviennent pas avant 4 semaines, sauf si la remise proposée change.`;
+  } catch (e) { R.msgProp = "Enregistrement impossible : " + remErr(e); }
+  remDessinerProp();
+}
+function remPropExporter() {
+  const L = remProps(); if (!L.length) { alert("Rien à exporter."); return; }
+  telechargerXlsx(`PROPOSITIONS_REMISES_${affIso(new Date()).replace(/-/g, "")}.xlsx`, [{ nom: "Propositions", gras: [1], figer: 1, largeurs: [20, 16, 36, 14, 12, 26, 12, 12, 10, 10, 10, 14, 12, 12, 12, 12, 14],
+    lignes: [["Référence", "Marque", "Désignation", "Rayon", "Saison", "Règle", "Stock succ.", "Stock affiliés", "Stock réseau", "Dépôt", `Vendu ${remEtat().propJours} j`, "Couverture (sem.)", "Constatée %", "En place %", "Proposé %", "Prix de base", "Prix proposé"],
+      ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.rayon || "", l.saison || "", REM_REGLES[l.regle] || "", l.stock_succ, l.stock_aff, l.stock, l.depot, l.vendu, l.couv ?? "aucune vente", l.pratique ?? "", l.actuel ?? "", remPct(l), l.base, Math.round(Number(l.base) * (100 - remPct(l))) / 100])] }]);
+}
+function remDessinerPose() {
+  const z = document.getElementById("rem-pose"), R = remEtat(); if (!z) return;
+  z.innerHTML = `<h2>Poser des remises</h2>
+    <div class="pil-aide">La même remise est enregistrée en une fois pour tous les magasins choisis. Elle remplace celle déjà en place sur le même produit et les mêmes dates.</div>
+    ${R.message ? `<div class="pil-aide" role="status">${R.message}</div>` : ""}
+    ${remMagasins()}
+    ${R.aff.size ? `<div class="pil-aide"><b>Chez un affilié, la remise change le montant facturé</b> : Footkorner touche 65 % du prix remisé au lieu de 65 % du prix de base. Elle y démarre au plus tôt aujourd'hui.</div>` : ""}
+    <h3>Saisir des références</h3>
+    <textarea id="rem-refs" rows="4" aria-label="Références" placeholder="Une référence par ligne" style="width:100%;max-width:520px">${echapperHTML(R.refs)}</textarea>
+    <div class="dash-ligne" style="align-items:center"><label class="compte-produits" style="margin:0">Remise <input type="number" id="rem-pct" min="1" max="90" value="${echapperHTML(R.rpct)}" style="width:70px"> %</label>
+      <label class="compte-produits" style="margin:0">du <input type="date" id="rem-du" value="${echapperHTML(R.du)}"></label>
+      <label class="compte-produits" style="margin:0">au <input type="date" id="rem-au" value="${echapperHTML(R.au)}" title="Vide = sans date de fin"></label>
+      <label class="compte-produits" style="margin:0">Note <input type="text" id="rem-note" value="${echapperHTML(R.note)}" maxlength="80" placeholder="facultatif"></label>
+      <button class="puce-claire forte" onclick="remPoser(this, false)">Poser la remise</button></div>
+    <h3>Ou importer un fichier</h3>
+    <div class="pil-aide">Excel ou CSV : <b>Référence</b>, <b>Prix autorisé</b> (TTC) ou <b>Remise %</b>, <b>Du</b>, et si besoin <b>Au</b> (vide = sans date de fin) et <b>Note</b>.</div>
+    <div class="dash-ligne"><input type="file" id="rem-fichier" aria-label="Fichier de remises" accept=".xlsx,.csv,.txt"><button class="puce-claire forte" onclick="remPoser(this, true)">Importer</button>
+      <button class="puce-claire" onclick="affModelePromos()">Télécharger le modèle</button></div>`;
+}
+async function remPoser(bouton, fichier) {
+  remGarder();
+  const R = remEtat(), dire = t => { R.message = `<b style="color:var(--pil-rouge)">${t}</b>`; remDessinerPose(); };
+  if (!R.toutes && !R.succ.size && !R.aff.size) return dire("Choisissez au moins un magasin.");
+  let rows;
+  if (fichier) {
+    const f = document.getElementById("rem-fichier")?.files?.[0];
+    if (!f) return dire("Choisissez d'abord un fichier.");
+    try { rows = await affLireFichierRemises(f); } catch (e) { return dire(echapperHTML(e.message || "")); }
+  } else {
+    const refs = [...new Set(R.refs.split(/[\n;,\t]+/).map(x => x.trim().toUpperCase()).filter(Boolean))], pct = Number(R.rpct);
+    if (!refs.length) return dire("Saisissez au moins une référence.");
+    if (!(pct >= 1 && pct <= 90)) return dire("La remise doit être entre 1 et 90 %.");
+    if (!R.du || (R.au && R.au < R.du)) return dire("Les dates ne sont pas valables.");
+    rows = refs.map(reference => ({ reference, remise_pct: pct, du: R.du, au: R.au || null, note: R.note }));
+  }
+  const ou = remOu();
+  if (!confirm(`Poser ${rows.length} remise${rows.length > 1 ? "s" : ""} pour ${ou} ?${R.aff.size ? "\n\nChez les affiliés, la facture sera calculée sur le prix remisé." : ""}`)) return;
+  bouton.disabled = true; bouton.textContent = "Enregistrement…";
+  try {
+    const r = { posees: 0, decalees: 0, a_perte: 0, rejets: [] };
+    for (let i = 0; i < rows.length; i += 400) {
+      const x = await api("/rest/v1/rpc/remises_poser", { corps: { p_rows: rows.slice(i, i + 400), p_toutes_succ: R.toutes, p_succ: [...R.succ], p_affilies: [...R.aff] } });
+      ["posees", "decalees", "a_perte"].forEach(k => r[k] += Number(x[k] || 0)); r.rejets.push(...(x.rejets || []));
+    }
+    const rej = r.rejets;
+    R.message = `<b>${r.posees} remise${r.posees > 1 ? "s posées" : " posée"}</b> pour ${ou}.${r.decalees ? ` ${r.decalees} démarre(nt) aujourd'hui chez les affiliés : la date demandée était passée.` : ""}${r.a_perte ? ` <b>${r.a_perte} sous le prix d'achat de Footkorner chez un affilié.</b>` : ""}${rej.length ? ` ${rej.length} refusée(s) : ` + rej.slice(0, 12).map(x => `${echapperHTML(x.reference || "?")} (${echapperHTML(x.motif || "")})`).join(", ") + (rej.length > 12 ? "…" : "") : ""}`;
+    if (!fichier) R.refs = rej.map(x => x.reference).join("\n");
+    AFF.promos = null; AFF.dec = null; R.prop = null;
+    await remCharger();
+  } catch (e) { dire("Enregistrement impossible : " + remErr(e)); }
+}
+const remNoms = l => { const R = remEtat(), n = c => (R.suivi.find(m => m.code === c) || AFF.magasins.find(m => m.code === c) || {}).nom || c;
+  return [l.toutes_succ ? "Toutes les succursales" : "", l.succ.map(n).join(", "), l.tous_affilies ? "Tous les affiliés" : "", l.affilies.map(n).join(", ")].filter(Boolean).join(" · "); };
+function remFiltrees() { const R = remEtat(), q = R.q.trim().toLowerCase(); return R.liste.map((l, i) => ({ ...l, i })).filter(l => !q || `${l.reference} ${l.designation || ""} ${l.marque || ""} ${remNoms(l)}`.toLowerCase().includes(q)); }
+function remDessinerListe() {
+  const z = document.getElementById("rem-liste"), R = remEtat(); if (!z) return;
+  z.innerHTML = `<h2>Remises en cours et à venir</h2>
+    ${R.message ? `<div class="pil-aide" role="status">${R.message}</div>` : ""}
+    <div class="dash-ligne"><input type="search" aria-label="Chercher une remise" placeholder="Référence, produit, marque, magasin" value="${echapperHTML(R.q)}" oninput="remEtat().q = this.value; remTable()" style="width:280px;max-width:100%">
+      <button class="puce-claire" id="rem-retirer" onclick="remRetirer(this)"></button><button class="puce-claire" onclick="remExporter()">Exporter en Excel</button></div><div id="rem-table"></div>`;
+  remTable();
+}
+function remTable() {
+  const z = document.getElementById("rem-table"), R = remEtat(), L = remFiltrees(), vues = R.voirTout ? L : L.slice(0, 60), auj = affIso(new Date()); if (!z) return;
+  z.innerHTML = !L.length ? `<div class="pil-vide">${R.liste.length ? "Aucune remise ne correspond." : "Aucune remise posée."}</div>` : `<div style="overflow-x:auto"><table class="pil-table"><thead><tr><th></th><th>Produit</th><th class="num">Prix de base</th><th class="num">Prix autorisé</th><th class="num">Remise</th><th>Du</th><th>Au</th><th>Magasins</th></tr></thead><tbody>
+    ${vues.map(l => `<tr><td><input type="checkbox" aria-label="Choisir ${echapperHTML(l.reference)}" ${R.coches.has(l.i) ? "checked" : ""} onchange="this.checked ? remEtat().coches.add(${l.i}) : remEtat().coches.delete(${l.i}); remBouton()"></td>
+      <td><b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}${l.note ? " — " + echapperHTML(l.note) : ""}</span></td>
+      <td class="num">${affEur(l.base)}</td><td class="num"><b>${affEur(l.prix_autorise)}</b></td><td class="num">${l.remise_pct == null ? "—" : "−" + l.remise_pct + " %"}</td>
+      <td>${affJour(l.du)}${l.du > auj ? "<br>à venir" : ""}</td><td>${affFin(l.au)}</td><td>${echapperHTML(remNoms(l))}</td></tr>`).join("")}</tbody></table></div>
+    ${L.length > vues.length ? `<div style="margin-top:10px"><button class="puce-claire" onclick="remEtat().voirTout = true; remTable()">Voir les ${pilNb(L.length)} remises</button></div>` : ""}`;
+  remBouton();
+}
+function remBouton() { const b = document.getElementById("rem-retirer"), n = remEtat().coches.size; if (!b) return; b.disabled = !n; b.style.opacity = n ? "" : ".45"; b.textContent = n ? `Retirer (${n})` : "Retirer"; }
+async function remRetirer(bouton) {
+  const R = remEtat(), S = [...R.coches].map(i => R.liste[i]).filter(Boolean); if (!S.length) return;
+  if (!confirm(`Retirer ${S.length} remise${S.length > 1 ? "s" : ""} pour tous les magasins indiqués sur la ligne ?\n\nUne remise déjà commencée s'arrête ce soir.`)) return;
+  bouton.disabled = true;
+  try { const r = await api("/rest/v1/rpc/remises_retirer", { corps: { p_ids_succ: S.flatMap(l => l.ids_succ), p_ids_aff: S.flatMap(l => l.ids_aff) } });
+    R.message = `${r.supprimees} remise(s) supprimée(s), ${r.arretees} arrêtée(s) ce soir (compté par magasin).`; AFF.promos = null; AFF.dec = null; R.prop = null; await remCharger();
+  } catch (e) { R.message = "Retrait impossible : " + remErr(e); remDessinerListe(); }
+}
+function remExporter() {
+  const L = remFiltrees(); if (!L.length) { alert("Rien à exporter."); return; }
+  telechargerXlsx(`REMISES_${affIso(new Date()).replace(/-/g, "")}.xlsx`, [{ nom: "Remises", gras: [1], figer: 1, largeurs: [20, 16, 36, 14, 14, 10, 12, 16, 50, 30],
+    lignes: [["Référence", "Marque", "Désignation", "Prix de base", "Prix autorisé", "Remise %", "Du", "Au", "Magasins", "Note"],
+      ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.base ?? "", l.prix_autorise, l.remise_pct ?? "", affJour(l.du), affSansFin(l.au) ? "" : affJour(l.au), remNoms(l), l.note || ""])] }]);
+}
+function remDessinerMails() {
+  const z = document.getElementById("rem-mails"), R = remEtat(), p = remSemaine(); if (!z) return;
+  const actifs = R.suivi.filter(m => m.actif).length;
+  z.innerHTML = `<h2>Mails automatiques des succursales</h2>
+    <div class="pil-aide">Un mail par magasin quand une nouvelle vente passe sous le prix autorisé. Il part le soir une fois les ventes du jour reçues, sinon le lendemain matin. <b>${actifs ? `${actifs} magasin${actifs > 1 ? "s activés" : " activé"}.` : "Aucun magasin activé : rien ne part."}</b>
+      N'y figurent pas : les retours, les « DIVERS », les articles offerts sur un ticket d'au moins 100 € et les remises validées dans le Pilotage. « À signaler » compte les ventes du ${affJour(p.du)} au ${affJour(p.au)} avec la liste actuelle.</div>
+    ${R.msgMail ? `<div class="pil-aide" role="status">${R.msgMail}</div>` : ""}
+    <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Magasin</th><th class="num">À signaler</th><th class="num">Écart TTC</th><th>Destinataires</th><th>En copie</th><th>À partir du</th><th>Mails</th><th></th></tr></thead><tbody>
+    ${R.suivi.map((m, i) => `<tr><td><b>${echapperHTML(m.nom)}</b>${m.outlet ? "<br>outlet" : ""}</td><td class="num">${Number(m.lignes) ? `<a href="javascript:void 0" onclick="remVoir(${i})" style="color:var(--pil-accent)">${pilNb(m.lignes)}</a>` : "0"}</td><td class="num">${affEur(m.ecart)}</td>
+      <td><input type="text" id="rem-d-${i}" aria-label="Destinataires ${echapperHTML(m.nom)}" value="${echapperHTML(m.destinataires.join(", "))}" placeholder="adresse@…" style="width:200px"></td>
+      <td><input type="text" id="rem-c-${i}" aria-label="Copie ${echapperHTML(m.nom)}" value="${echapperHTML(m.copie.join(", "))}" placeholder="facultatif" style="width:200px"></td>
+      <td><input type="date" id="rem-j-${i}" aria-label="Début ${echapperHTML(m.nom)}" value="${echapperHTML(m.depuis || affIso(new Date()))}"></td>
+      <td>${m.actif ? "<b>Activés</b>" : "Coupés"}${m.dernier_mail ? `<br>dernier : ${affJour(m.dernier_mail)}` : ""}</td>
+      <td style="white-space:nowrap">${m.actif ? `<button class="puce-claire" onclick="remRegler(${i}, true, this)">Enregistrer</button> <button class="puce-claire" onclick="remRegler(${i}, false, this)">Couper</button>` : `<button class="puce-claire forte" onclick="remRegler(${i}, true, this)">Activer</button>`}
+        <button class="puce-claire" onclick="remTest(${i}, this)" ${Number(m.lignes) ? "" : "disabled style=\"opacity:.45\""}>M'envoyer un test</button></td></tr>`).join("")}</tbody></table></div>`;
+}
+async function remRegler(i, actif, bouton) {
+  const R = remEtat(), m = R.suivi[i], lire = id => (document.getElementById(id)?.value || "").split(/[\s,;]+/).filter(Boolean);
+  const dest = lire(`rem-d-${i}`), copie = lire(`rem-c-${i}`), depuis = document.getElementById(`rem-j-${i}`)?.value || null;
+  if (actif && !m.actif && !confirm(`Activer les mails de ${m.nom} ?\n\nDestinataires : ${dest.join(", ") || "aucun"}\nCopie : ${copie.join(", ") || "aucune"}\nVentes à partir du ${affJour(depuis)}`)) return;
+  bouton.disabled = true;
+  try {
+    await api("/rest/v1/rpc/remises_succ_regler", { corps: { p_magasins: [m.code], p_actif: actif, p_depuis: depuis, p_destinataires: dest, p_copie: copie, p_repondre_a: copie[0] || null } });
+    Object.assign(m, { actif, depuis, destinataires: dest, copie }); R.msgMail = `<b>${echapperHTML(m.nom)}</b> : ${actif ? `mails activés pour les ventes à partir du ${affJour(depuis)}.` : "mails coupés."}`;
+    remDessinerMails();
+  } catch (e) { bouton.disabled = false; alert("Enregistrement impossible : " + (e.donnees?.message || e.message || "")); }
+}
+async function remTest(i, bouton) {
+  const R = remEtat(), m = R.suivi[i], p = remSemaine();
+  bouton.disabled = true; bouton.textContent = "Envoi…";
+  try { const r = await api("/functions/v1/alertes-succursales", { corps: { test: true, magasin: m.code, du: p.du, au: p.au } });
+    R.msgMail = r.envoye ? `Test de <b>${echapperHTML(m.nom)}</b> envoyé à votre adresse seulement (${r.lignes} vente${r.lignes > 1 ? "s" : ""}).` : "Rien à signaler : aucun test envoyé.";
+  } catch (e) { R.msgMail = "Test non envoyé : " + remErr(e); }
+  remDessinerMails();
+}
+async function remVoir(i) {
+  const R = remEtat(), m = R.suivi[i], p = remSemaine(), z = document.getElementById("rem-detail");
+  z.innerHTML = `<div class="pil-vide">Chargement…</div>`;
+  try { R.detail = { nom: m.nom, ...p, lignes: await api("/rest/v1/rpc/remises_succ_apercu", { corps: { p_magasin: m.code, p_du: p.du, p_au: p.au } }) || [] }; remDessinerDetail(); z.scrollIntoView({ behavior: "smooth" }); }
+  catch (e) { R.detail = null; z.innerHTML = affErreur(e); }
+}
+function remDessinerDetail() {
+  const z = document.getElementById("rem-detail"), d = remEtat().detail; if (!z || !d) return;
+  z.innerHTML = `<div class="pil-carte"><h2>${echapperHTML(d.nom)} · ventes à signaler</h2><div class="pil-aide">Du ${affJour(d.du)} au ${affJour(d.au)}, ${d.lignes.length} ligne${d.lignes.length > 1 ? "s" : ""}.</div>
+    <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Jour</th><th>Ticket</th><th>Produit</th><th>Vendeur</th><th class="num">Qté</th><th class="num">Prix de base</th><th class="num">Prix autorisé</th><th class="num">Prix vendu</th><th class="num">Remise</th></tr></thead><tbody>
+    ${d.lignes.map(l => `<tr><td>${affJour(l.jour)}</td><td>${Number(l.vente)}</td><td><b>${echapperHTML(l.reference)}</b>${l.taille ? " · T. " + echapperHTML(l.taille) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}</span></td><td>${echapperHTML(l.vendeur || "—")}</td>
+      <td class="num">${l.quantite}</td><td class="num">${affEur(l.base)}</td><td class="num">${affEur(l.autorise)}</td><td class="num"><b>${affEur(l.paye)}</b></td><td class="num">−${l.remise_pct} %</td></tr>`).join("")}</tbody></table></div></div>`;
 }
 
 /* ----- Décisions remises (admins) : le stock du magasin, référence par référence, face au réseau -----
