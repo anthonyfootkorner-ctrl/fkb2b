@@ -14767,7 +14767,7 @@ async function affSupprimerPromo(id, bouton) {
 let REM = null;
 const affRem = () => estAdmin && !AFF.vueMag;
 function remEtat() {
-  if (!REM) REM = { sous: "propositions", prop: null, propJours: 56, sens: "", regle: "", marque: "", pq: "", pn: 60, pct: "", pcts: new Map(), pc: new Set(), pdu: affIso(new Date()), pau: "", msgProp: "", toutes: true, succ: new Set(), aff: new Set(AFF.magasins.map(m => m.code)), refs: "", rpct: "", du: affIso(new Date()), au: "", note: "", liste: [], suivi: [], q: "", voirTout: false, coches: new Set(), detail: null, message: "", msgMail: "" };
+  if (!REM) REM = { sous: "propositions", prop: null, jeu: "courant", propJours: 56, sens: "", regle: "", marque: "", pq: "", pn: 60, pct: "", pcts: new Map(), pc: new Set(), pdu: affIso(new Date()), pau: "", msgProp: "", toutes: true, succ: new Set(), aff: new Set(AFF.magasins.map(m => m.code)), refs: "", rpct: "", du: affIso(new Date()), au: "", note: "", liste: [], suivi: [], q: "", voirTout: false, coches: new Set(), detail: null, message: "", msgMail: "" };
   return REM;
 }
 const remErr = e => echapperHTML((e.donnees?.erreur || e.donnees?.message || e.message || "").slice(0, 240));
@@ -14783,7 +14783,7 @@ async function remCharger() {
     const [liste, suivi, prop] = await Promise.all([
       R.sous === "encours" ? api("/rest/v1/rpc/remises_liste", { corps: {} }) : R.liste,
       R.sous === "mails" || !R.suivi.length ? api("/rest/v1/rpc/remises_succ_suivi", { corps: { p_du: p.du, p_au: p.au } }) : R.suivi,
-      R.sous === "propositions" && !R.prop ? api("/rest/v1/rpc/remises_propositions", { corps: { p_jours: R.propJours } }) : R.prop]);
+      R.sous === "propositions" && !R.prop ? api(R.jeu === "boxing" ? "/rest/v1/rpc/remises_propositions_boxing" : "/rest/v1/rpc/remises_propositions", { corps: { p_jours: R.propJours } }) : R.prop]);
     if (jeton !== AFF.chargement) return;
     R.liste = liste || []; R.suivi = suivi || []; R.prop = prop; R.coches.clear();
   } catch (e) { if (jeton === AFF.chargement) corps.innerHTML = tete + affErreur(e); return; }
@@ -14814,7 +14814,19 @@ const remOu = () => { const R = remEtat(); return [R.toutes ? "toutes les succur
 
 /* Propositions : calculées en base (remises_propositions), rien n'est posé tant qu'on n'a pas validé.
    Le pourcentage se change ligne par ligne ou sur toute la sélection ; 0 % = arrêter la remise. */
-const REM_REGLES = { ancien: "Ancien stock", q1: "26 Q1", q2: "26 Q2", couv: "Couverture > 3 mois", tourne: "Couverture repassée sous 3 mois", news: "Nouveauté", jamais: "Jamais vendu" };
+const REM_REGLES = { ancien: "Ancien stock", q1: "26 Q1", q2: "26 Q2", couv: "Couverture > 3 mois", tourne: "Couverture repassée sous 3 mois", news: "Nouveauté", jamais: "Jamais vendu",
+  b_fin: "Moins de 5 sem. : fin de stock", b_5fort: "5 à 10 sem., ROS 1,5 et plus", b_5faible: "5 à 10 sem., ROS sous 1", b_10fort: "Plus de 10 sem., ROS 1 et plus", b_10faible: "Plus de 10 sem., ROS sous 1", b_10co: "Plus de 10 sem., C/O", b_hiver: "Bonnet, cagoule, gants : plus de 8 sem." };
+/* Essai Boxing day : ce que les règles laissent au prix de base, et pourquoi */
+const REM_LAISSES = { l_co: "C/O sous 10 semaines", l_fort: "Moins de 5 sem., ROS 1,5 et plus", l_hiver: "Bonnet, cagoule, gants sous 8 sem.", l_trou1: "Cas non prévu : moins de 5 sem., ROS sous 1,5, 6 pièces et plus par magasin", l_trou2: "Cas non prévu : 5 à 10 sem., ROS entre 1 et 1,5", l_jamais: "Saison récente jamais vendue", verifier: "Sans prix, sans saison, fourniture ou flocage",
+  x_chaussettes: "Exclu : chaussettes", x_gshock: "Exclu : Casio G-Shock", x_chabrand: "Exclu : sacoches Chabrand", x_oakley: "Exclu : lunettes Oakley", x_columbia: "Exclu : casquettes Columbia", x_ikao: "Exclu : pulls Ikao H et C", x_mind: "Exclu : Nike Mind", x_spacer: "Exclu : Spacer adidas" };
+function remJeu(j) { const R = remEtat(); if (R.jeu === j) return; R.jeu = j; R.prop = null; R.regle = R.marque = R.sens = R.msgProp = ""; R.pn = 60; R.pc.clear(); R.pcts.clear(); remCharger(); }
+function remAideBoxing(d) {
+  const n = c => pilNb(d.ecartes?.[c]?.refs || 0);
+  return `<div class="pil-aide"><b>Essai.</b> Rien n'est appliqué tant que vous n'avez pas validé. Couverture = stock (succursales + affiliés + central) ÷ ventes des magasins par semaine, sans le web. ROS mag : pièces par semaine et par magasin qui a le produit. Stock central du ${affJour(d.central_maj)}.</div>
+    <div class="pil-aide"><b>Moins de 5 semaines</b> : −20 % si ROS sous 1,5 et moins de 6 pièces par magasin. <b>5 à 10 semaines</b> : −10 % si ROS 1,5 et plus, −20 % si ROS sous 1. <b>Plus de 10 semaines</b> : −20 % si ROS 1 et plus, −10 % si C/O, −30 % si ROS sous 1. <b>Bonnets, cagoules, gants</b> : −10 % au-dessus de 8 semaines.</div>
+    <div class="pil-aide"><b>C/O</b> : produit permanent, ou déjà en magasin et repris dans les campagnes AH27 ou Nike SU27. Un produit arrivé pendant la période est compté depuis sa première vente.</div>
+    <div class="pil-aide">Laissés au prix de base : ${Object.entries(REM_LAISSES).filter(([c]) => d.ecartes?.[c]).map(([c, l]) => `${l} (${n(c)})`).join(" ; ")}. Le détail est dans l'export Excel.</div>`;
+}
 const REM_SENS = { nouvelle: "Nouvelles", hausse: "Hausses", baisse: "Baisses", refusee: "Refusées" };
 const remPct = l => { const p = remEtat().pcts.get(l.reference); return p == null ? Number(l.propose) : p; };
 const remPerte = l => l.max_aff != null && remPct(l) > Number(l.max_aff) && remEtat().aff.size > 0;
@@ -14828,11 +14840,12 @@ function remDessinerProp() {
   const T = d.lignes, nb = s => T.filter(l => s === "refusee" ? l.refusee : !l.refusee && (!s || l.sens === s)).length, ec = d.ecartes || {}, n = c => pilNb(ec[c]?.refs || 0);
   const marques = [...new Set(T.map(l => l.marque).filter(Boolean))].sort();
   z.innerHTML = `<h2>Propositions à valider</h2>
-    <div class="pil-aide">Rien n'est appliqué tant que vous n'avez pas validé. <b>Ancien stock</b> (saisons avant 26 Q1) −50 %, <b>26 Q1</b> −40 %, <b>26 Q2</b> −30 %, <b>le reste</b> −20 % si la couverture dépasse 13 semaines.</div>
+    <div class="dash-ligne"><span class="compte-produits" style="margin:0">Règles :</span>${[["courant", "Habituelles"], ["boxing", "Boxing day (essai)"]].map(([c, l]) => `<button class="puce-claire dash-chip${R.jeu === c ? " on" : ""}" aria-pressed="${R.jeu === c}" onclick="remJeu('${c}')">${l}</button>`).join("")}</div>
+    ${R.jeu === "boxing" ? remAideBoxing(d) : `<div class="pil-aide">Rien n'est appliqué tant que vous n'avez pas validé. <b>Ancien stock</b> (saisons avant 26 Q1) −50 %, <b>26 Q1</b> −40 %, <b>26 Q2</b> −30 %, <b>le reste</b> −20 % si la couverture dépasse 13 semaines.</div>
     <div class="pil-aide"><b>Couverture</b> = stock (succursales + affiliés + central + web) ÷ ROS réseau. <b>ROS mag</b> : pièces par semaine et par magasin qui a le produit. <b>ROS web</b> : pièces par semaine sur le site. <b>ROS réseau</b> : total par semaine, web + succursales + affiliés.
       Stock central du ${affJour(d.central_maj)}, stock web ${echapperHTML(d.web_source || "")} du ${affJour(d.web_maj)}${d.web_source === "FT2" ? "" : " (le dernier dépôt FT2 est incomplet)"}.</div>
     <div class="pil-aide">Sans proposition : ${n("news")} nouveautés (première vente il y a moins de 8 semaines, ou saison 27), ${n("tourne")} produits sous 13 semaines, ${n("jamais")} jamais vendus et ${n("verifier")} sans prix, sans saison ou fournitures.</div>
-    <div class="pil-aide"><b>Baisse</b> : proposée quand une remise est en place depuis au moins 14 jours et que la couverture est descendue à 13 semaines ou moins : 10 points de moins sur les anciennes saisons, fin de la remise sur le reste.</div>
+    <div class="pil-aide"><b>Baisse</b> : proposée quand une remise est en place depuis au moins 14 jours et que la couverture est descendue à 13 semaines ou moins : 10 points de moins sur les anciennes saisons, fin de la remise sur le reste.</div>`}
     ${R.msgProp ? `<div class="pil-aide" role="status">${R.msgProp}</div>` : ""}
     <div class="dash-ligne"><span class="compte-produits" style="margin:0">Couverture calculée sur :</span>${[[28, "4 semaines"], [56, "8 semaines"], [91, "13 semaines"]].map(([j, l]) => `<button class="puce-claire dash-chip${R.propJours === j ? " on" : ""}" onclick="remJours(${j})">${l}</button>`).join("")}</div>
     <div class="dash-ligne">${[["", "Toutes"], ...Object.entries(REM_SENS)].map(([c, l]) => `<button class="puce-claire dash-chip${R.sens === c ? " on" : ""}" onclick="remFiltre('sens','${c}')">${l} (${pilNb(nb(c))})</button>`).join("")}</div>
@@ -14864,7 +14877,7 @@ function remPropTable() {
       <th>Produit</th><th>Règle</th><th class="num">Stock succ.</th><th class="num">Stock affiliés</th><th class="num">Stock central</th><th class="num">Stock web</th><th class="num" title="Pièces vendues par semaine et par magasin qui a le produit (succursales et affiliés)">ROS mag</th><th class="num" title="Pièces vendues par semaine sur le web">ROS web</th><th class="num" title="Pièces vendues par semaine en tout : web, succursales et affiliés">ROS réseau</th><th class="num">Couverture</th><th class="num">Remise constatée</th><th class="num">En place</th><th class="num">Proposé</th><th class="num">Prix</th></tr></thead><tbody>
     ${vues.map((l, i) => `<tr><td><input type="checkbox" aria-label="Choisir ${echapperHTML(l.reference)}" data-i="${i}" ${R.pc.has(l.reference) ? "checked" : ""} onchange="remPropCocher(${i}, this.checked)"></td>
       <td><b>${echapperHTML(l.reference)}</b>${l.marque ? " · " + echapperHTML(l.marque) : ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.designation || "")}</span></td>
-      <td>${REM_REGLES[l.regle] || ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.saison || "")}</span></td>
+      <td>${REM_REGLES[l.regle] || ""}<br><span style="color:var(--pil-doux)">${echapperHTML(l.saison || "")}${l.sem != null && l.sem < 3 ? `, 1re vente il y a ${Number(l.sem).toLocaleString("fr-FR")} sem.` : ""}</span></td>
       <td class="num">${pilNb(l.stock_succ)}</td><td class="num">${pilNb(l.stock_aff)}</td><td class="num">${pilNb(l.depot)}</td><td class="num">${pilNb(l.stock_web)}</td>
       <td class="num">${remRos(l.ros_mag, 2)}<br><span style="color:var(--pil-doux)">${pilNb(l.porteurs)} mag.</span></td><td class="num">${remRos(l.ros_web, 1)}</td><td class="num"><b>${remRos(l.ros_reseau, 1)}</b></td>
       <td class="num">${l.couv == null ? "aucune vente" : Number(l.couv).toLocaleString("fr-FR") + " sem."}${l.couv_pose != null ? `<br><span style="color:var(--pil-doux)">${Number(l.couv_pose).toLocaleString("fr-FR")} à la validation</span>` : ""}</td>
@@ -14917,9 +14930,13 @@ async function remRefuser(bouton, annuler) {
 }
 function remPropExporter() {
   const L = remProps(); if (!L.length) { alert("Rien à exporter."); return; }
-  telechargerXlsx(`PROPOSITIONS_REMISES_${affIso(new Date()).replace(/-/g, "")}.xlsx`, [{ nom: "Propositions", gras: [1], figer: 1, largeurs: [20, 16, 36, 14, 12, 26, 12, 12, 12, 10, 10, 12, 12, 12, 10, 10, 10, 14, 12, 12, 12, 12, 14],
-    lignes: [["Référence", "Marque", "Désignation", "Rayon", "Saison", "Règle", "Stock succ.", "Stock affiliés", "Stock central", "Stock web", "Stock total", `Vendu mag. ${remEtat().propJours} j`, `Vendu web ${remEtat().propJours} j`, "Magasins qui l'ont", "ROS mag", "ROS web", "ROS réseau", "Couverture (sem.)", "Constatée %", "En place %", "Proposé %", "Prix de base", "Prix proposé"],
-      ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.rayon || "", l.saison || "", REM_REGLES[l.regle] || "", l.stock_succ, l.stock_aff, l.depot, l.stock_web, l.stock, l.vendu_mag, l.vendu_web, l.porteurs, l.ros_mag ?? "", l.ros_web, l.ros_reseau, l.couv ?? "aucune vente", l.pratique ?? "", l.actuel ?? "", remPct(l), l.base, Math.round(Number(l.base) * (100 - remPct(l))) / 100])] }]);
+  const bx = remEtat().jeu === "boxing", pc = l => l.couv ?? "aucune vente";
+  telechargerXlsx(`${bx ? "ESSAI_BOXING_DAY" : "PROPOSITIONS_REMISES"}_${affIso(new Date()).replace(/-/g, "")}.xlsx`, [{ nom: "Propositions", gras: [1], figer: 1, largeurs: [20, 16, 36, 14, 12, 26, 12, 12, 12, 10, 10, 12, 12, 12, 10, 10, 10, 14, 12, 12, 12, 12, 14],
+    lignes: [["Référence", "Marque", "Désignation", "Rayon", "Saison", "Règle", "Stock succ.", "Stock affiliés", "Stock central", "Stock web", "Stock total", `Vendu mag. ${remEtat().propJours} j`, `Vendu web ${remEtat().propJours} j`, "Magasins qui l'ont", "ROS mag", "ROS web", "ROS réseau", "Couverture (sem.)", "Constatée %", "En place %", "Proposé %", "Prix de base", "Prix proposé", ...(bx ? ["C/O", "Stock moyen par mag.", "Semaines de vente"] : [])],
+      ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.rayon || "", l.saison || "", REM_REGLES[l.regle] || "", l.stock_succ, l.stock_aff, l.depot, l.stock_web, l.stock, l.vendu_mag, l.vendu_web, l.porteurs, l.ros_mag ?? "", l.ros_web, l.ros_reseau, l.couv ?? "aucune vente", l.pratique ?? "", l.actuel ?? "", remPct(l), l.base, Math.round(Number(l.base) * (100 - remPct(l))) / 100, ...(bx ? [l.co ? "oui" : "", l.moy, l.sem] : [])])] },
+    ...(bx ? [{ nom: "Non remisés", gras: [1], figer: 1, largeurs: [20, 16, 36, 12, 50, 8, 12, 12, 12, 12, 12, 16, 14, 12],
+      lignes: [["Référence", "Marque", "Désignation", "Saison", "Pourquoi", "C/O", "Stock mag.", "Stock central", "Vendu mag.", "Magasins qui l'ont", "ROS mag", "Stock moyen par mag.", "Couverture (sem.)", "Prix de base"],
+        ...(remEtat().prop.laisses || []).map(l => [l.reference, l.marque || "", l.designation || "", l.saison || "", REM_LAISSES[l.regle] || l.regle, l.co ? "oui" : "", l.stock, l.depot, l.vendu_mag, l.porteurs, l.ros_mag, l.moy, pc(l), l.base ?? ""])] }] : [])]);
 }
 function remDessinerPose() {
   const z = document.getElementById("rem-pose"), R = remEtat(); if (!z) return;
