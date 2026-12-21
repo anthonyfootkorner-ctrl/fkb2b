@@ -14767,7 +14767,7 @@ async function affSupprimerPromo(id, bouton) {
 let REM = null;
 const affRem = () => estAdmin && !AFF.vueMag;
 function remEtat() {
-  if (!REM) REM = { sous: "propositions", prop: null, jeu: "courant", propJours: 56, sens: "", regle: "", marque: "", pq: "", pn: 60, pct: "", pcts: new Map(), pc: new Set(), pdu: affIso(new Date()), pau: "", msgProp: "", toutes: true, succ: new Set(), aff: new Set(AFF.magasins.map(m => m.code)), refs: "", rpct: "", du: affIso(new Date()), au: "", note: "", liste: [], suivi: [], q: "", voirTout: false, coches: new Set(), detail: null, message: "", msgMail: "" };
+  if (!REM) REM = { sous: "propositions", prop: null, jeu: "courant", propJours: 35, sens: "", regle: "", marque: "", pq: "", pn: 60, pct: "", pcts: new Map(), pc: new Set(), pdu: affIso(new Date()), pau: "", msgProp: "", toutes: true, succ: new Set(), aff: new Set(AFF.magasins.map(m => m.code)), refs: "", rpct: "", du: affIso(new Date()), au: "", note: "", liste: [], suivi: [], q: "", voirTout: false, coches: new Set(), detail: null, message: "", msgMail: "" };
   return REM;
 }
 const remErr = e => echapperHTML((e.donnees?.erreur || e.donnees?.message || e.message || "").slice(0, 240));
@@ -14847,7 +14847,7 @@ function remDessinerProp() {
     <div class="pil-aide">Sans proposition : ${n("news")} nouveautés (première vente il y a moins de 8 semaines, ou saison 27), ${n("tourne")} produits sous 13 semaines, ${n("jamais")} jamais vendus et ${n("verifier")} sans prix, sans saison ou fournitures.</div>
     <div class="pil-aide"><b>Baisse</b> : proposée quand une remise est en place depuis au moins 14 jours et que la couverture est descendue à 13 semaines ou moins : 10 points de moins sur les anciennes saisons, fin de la remise sur le reste.</div>`}
     ${R.msgProp ? `<div class="pil-aide" role="status">${R.msgProp}</div>` : ""}
-    <div class="dash-ligne"><span class="compte-produits" style="margin:0">Couverture calculée sur :</span>${[[28, "4 semaines"], [56, "8 semaines"], [91, "13 semaines"]].map(([j, l]) => `<button class="puce-claire dash-chip${R.propJours === j ? " on" : ""}" onclick="remJours(${j})">${l}</button>`).join("")}</div>
+    <div class="dash-ligne"><span class="compte-produits" style="margin:0">Couverture calculée sur :</span>${[[28, "4 semaines"], [35, "35 jours"], [56, "8 semaines"], [91, "13 semaines"]].map(([j, l]) => `<button class="puce-claire dash-chip${R.propJours === j ? " on" : ""}" onclick="remJours(${j})">${l}</button>`).join("")}</div>
     <div class="dash-ligne">${[["", "Toutes"], ...Object.entries(REM_SENS)].map(([c, l]) => `<button class="puce-claire dash-chip${R.sens === c ? " on" : ""}" onclick="remFiltre('sens','${c}')">${l} (${pilNb(nb(c))})</button>`).join("")}</div>
     <div class="dash-ligne"><select aria-label="Règle" onchange="remFiltre('regle', this.value)"><option value="">Toutes les règles</option>${Object.entries(REM_REGLES).filter(([c]) => T.some(l => l.regle === c)).map(([c, l]) => `<option value="${c}" ${R.regle === c ? "selected" : ""}>${l}</option>`).join("")}</select>
       <select aria-label="Marque" onchange="remFiltre('marque', this.value)"><option value="">Toutes les marques</option>${marques.map(m => `<option ${R.marque === m ? "selected" : ""}>${echapperHTML(m)}</option>`).join("")}</select>
