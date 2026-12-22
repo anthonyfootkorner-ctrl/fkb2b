@@ -1537,6 +1537,16 @@
   .pil-carte.forte { border-color: #111; }
   .pil-carte h2 { font-size: 12px; letter-spacing: .09em; text-transform: uppercase; margin: 0 0 2px; font-weight: 700; }
   .pil-carte h3 { font-size: 13px; margin: 14px 0 2px; }
+  .bx-marque { border-top: 1px solid var(--pil-trait); padding: 11px 0; }
+  .bx-marque summary { cursor: pointer; font-size: 14px; }
+  .bx-marque summary span { color: var(--pil-doux); font-size: 12.5px; margin-left: 8px; }
+  .bx-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+  .bx-carte { background: var(--pil-surface2); border-radius: 10px; padding: 8px; font-size: 12px; line-height: 1.3; display: flex; flex-direction: column; gap: 3px; }
+  .bx-carte i { font-style: normal; color: var(--pil-doux); font-size: 11px; }
+  .bx-carte s { color: var(--pil-doux); }
+  .bx-photo { position: relative; aspect-ratio: 1; background: #fff; border-radius: 8px; overflow: hidden; margin-bottom: 3px; }
+  .bx-photo img { width: 100%; height: 100%; object-fit: contain; }
+  .bx-pct { position: absolute; top: 6px; left: 6px; background: var(--pil-accent); color: #fff; font-weight: 700; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
   .pil-aide { color: #555; font-size: 12.5px; margin-bottom: 12px; }
   .pil-grille { display: grid; grid-template-columns: 1.55fr 1fr; gap: 16px; align-items: start; }
   .pil-compte { display: inline-block; background: #111; color: #fff; border-radius: 20px; padding: 1px 9px; font-size: 12px; letter-spacing: 0; margin-left: 6px; vertical-align: 1px; }
@@ -14772,24 +14782,72 @@ function remEtat() {
 }
 const remErr = e => echapperHTML((e.donnees?.erreur || e.donnees?.message || e.message || "").slice(0, 240));
 function remSemaine() { const a = new Date(), b = new Date(); a.setDate(a.getDate() - 1); b.setDate(b.getDate() - 7); return { du: affIso(b), au: affIso(a) }; }
-const REM_SOUS = [["propositions", "Propositions à valider"], ["saisie", "Saisir ou importer"], ["encours", "Remises en cours"], ["mails", "Mails des succursales"]];
+const REM_SOUS = [["propositions", "Propositions à valider"], ["boxing", "Boxing day en photos"], ["saisie", "Saisir ou importer"], ["encours", "Remises en cours"], ["mails", "Mails des succursales"]];
 function remSous(c) { remGarder(); const R = remEtat(); R.sous = c; R.detail = null; R.message = ""; R.msgMail = ""; R.msgProp = ""; remCharger(); }
 async function remCharger() {
   const corps = document.getElementById("aff-corps"); if (!corps) return;
   const R = remEtat(), jeton = ++AFF.chargement, p = remSemaine();
   const tete = `<div class="dash-ligne" style="margin-bottom:14px">${REM_SOUS.map(([c, l]) => `<button class="puce-claire dash-chip${R.sous === c ? " on" : ""}" onclick="remSous('${c}')">${l}</button>`).join("")}</div>`;
-  corps.innerHTML = tete + `<div class="pil-vide">${R.sous === "propositions" && !R.prop ? "Calcul des propositions…" : "Chargement…"}</div>`;
+  corps.innerHTML = tete + `<div class="pil-vide">${(R.sous === "propositions" && !R.prop) || (R.sous === "boxing" && !R.bxProp) ? "Calcul des propositions…" : "Chargement…"}</div>`;
   try {
-    const [liste, suivi, prop] = await Promise.all([
+    const [liste, suivi, prop, bxProp] = await Promise.all([
       R.sous === "encours" ? api("/rest/v1/rpc/remises_liste", { corps: {} }) : R.liste,
       R.sous === "mails" || !R.suivi.length ? api("/rest/v1/rpc/remises_succ_suivi", { corps: { p_du: p.du, p_au: p.au } }) : R.suivi,
-      R.sous === "propositions" && !R.prop ? api(R.jeu === "boxing" ? "/rest/v1/rpc/remises_propositions_boxing" : "/rest/v1/rpc/remises_propositions", { corps: { p_jours: R.propJours } }) : R.prop]);
+      R.sous === "propositions" && !R.prop ? api(R.jeu === "boxing" ? "/rest/v1/rpc/remises_propositions_boxing" : "/rest/v1/rpc/remises_propositions", { corps: { p_jours: R.propJours } }) : R.prop,
+      R.sous === "boxing" && !R.bxProp ? (R.jeu === "boxing" && R.prop ? R.prop : api("/rest/v1/rpc/remises_propositions_boxing", { corps: { p_jours: R.propJours } })) : R.bxProp]);
     if (jeton !== AFF.chargement) return;
-    R.liste = liste || []; R.suivi = suivi || []; R.prop = prop; R.coches.clear();
+    R.liste = liste || []; R.suivi = suivi || []; R.prop = prop; R.bxProp = bxProp; R.coches.clear();
   } catch (e) { if (jeton === AFF.chargement) corps.innerHTML = tete + affErreur(e); return; }
-  corps.innerHTML = tete + (R.sous === "propositions" ? `<div class="pil-carte" id="rem-prop"></div>` : R.sous === "saisie" ? `<div class="pil-carte" id="rem-pose"></div>`
+  corps.innerHTML = tete + (R.sous === "propositions" ? `<div class="pil-carte" id="rem-prop"></div>` : R.sous === "boxing" ? `<div class="pil-carte" id="rem-bx"></div>` : R.sous === "saisie" ? `<div class="pil-carte" id="rem-pose"></div>`
     : R.sous === "encours" ? `<div class="pil-carte" id="rem-liste"></div>` : `<div class="pil-carte" id="rem-mails"></div><div id="rem-detail"></div>`);
-  if (R.sous === "propositions") remDessinerProp(); else if (R.sous === "saisie") remDessinerPose(); else if (R.sous === "encours") remDessinerListe(); else remDessinerMails();
+  if (R.sous === "propositions") remDessinerProp(); else if (R.sous === "boxing") remDessinerBx(); else if (R.sous === "saisie") remDessinerPose(); else if (R.sous === "encours") remDessinerListe(); else remDessinerMails();
+}
+/* Boxing day en photos : les propositions de l'essai, rangées par marque. Avec un magasin choisi, seulement ce qu'il a en stock. Lecture seule. */
+function remBx() { const R = remEtat(); R.bx ??= { mag: "", stock: null, pct: "", q: "", ouverts: new Set() }; return R.bx; }
+function remBxLignes() {
+  const R = remEtat(), B = remBx(), q = B.q.trim().toLowerCase();
+  return (R.bxProp?.lignes || []).filter(l => !l.refusee && (!B.mag || B.stock?.[l.reference] > 0) && (!B.pct || Number(l.propose) === Number(B.pct))
+    && (!q || `${l.reference} ${l.designation || ""} ${l.marque || ""}`.toLowerCase().includes(q)));
+}
+const remBxQte = l => { const B = remBx(); return B.mag ? Number(B.stock?.[l.reference] || 0) : Number(l.stock_succ || 0) + Number(l.stock_aff || 0); };
+function remBxGroupes() {
+  const G = new Map();
+  for (const l of remBxLignes()) { const m = l.marque || "Sans marque"; if (!G.has(m)) G.set(m, []); G.get(m).push(l); }
+  for (const L of G.values()) L.sort((a, b) => Number(b.propose) - Number(a.propose) || remBxQte(b) - remBxQte(a) || String(a.reference).localeCompare(String(b.reference)));
+  return [...G.entries()].sort((a, b) => a[0].localeCompare(b[0], "fr"));
+}
+function remBxCartes(L) {
+  const B = remBx();
+  return L.map(l => { const base = Number(l.base || 0), pct = Number(l.propose);
+    return `<div class="bx-carte"><div class="bx-photo">${l.photo ? `<img loading="lazy" src="${echapperHTML(l.photo)}" alt="">` : ""}<span class="bx-pct">−${pct} %</span></div>
+      <b>${echapperHTML(l.designation || l.reference)}</b><i>${echapperHTML(l.reference)}${l.saison ? " · " + echapperHTML(l.saison) : ""}</i>
+      <span><s>${affEur(base)}</s> <b>${affEur(Math.round(base * (100 - pct)) / 100)}</b></span><i>${B.mag ? "Stock du magasin" : "Stock magasins"} : ${pilNb(remBxQte(l))}</i></div>`; }).join("");
+}
+function remDessinerBx() {
+  const z = document.getElementById("rem-bx"), R = remEtat(), B = remBx(), d = R.bxProp; if (!z || !d) return;
+  const G = remBxGroupes(), n = G.reduce((t, [, L]) => t + L.length, 0), pieces = G.reduce((t, [, L]) => t + L.reduce((u, l) => u + remBxQte(l), 0), 0);
+  const pcts = [...new Set((d.lignes || []).map(l => Number(l.propose)))].sort((a, b) => b - a), opt = (v, l, sel) => `<option value="${echapperHTML(v)}" ${sel ? "selected" : ""}>${echapperHTML(l)}</option>`;
+  const mags = [...R.suivi.map(m => [m.code, m.nom]), ...AFF.magasins.map(m => [m.code, (m.nom || m.code) + " (affilié)"])];
+  z.innerHTML = `<h2>Boxing day en photos</h2>
+    <div class="pil-aide"><b>Essai.</b> Ce sont les propositions du jeu de règles Boxing day, calculées sur ${pilNb(d.jours)} jours. Rien n'est appliqué tant que vous n'avez pas validé dans « Propositions à valider ». Choisissez un magasin pour ne voir que les références qu'il a en stock.</div>
+    <div class="dash-ligne"><select aria-label="Magasin" onchange="remBxMag(this.value)">${opt("", "Tous les magasins", !B.mag)}${mags.map(([c, l]) => opt(c, l, B.mag === c)).join("")}</select>
+      <select aria-label="Remise" onchange="remBx().pct = this.value; remDessinerBx()">${opt("", "Toutes les remises", !B.pct)}${pcts.map(p => opt(String(p), `−${p} %`, String(B.pct) === String(p))).join("")}</select>
+      <input type="search" placeholder="Référence, produit, marque" value="${echapperHTML(B.q)}" onchange="remBx().q = this.value; remDessinerBx()" style="min-width:220px">
+      <button class="puce-claire" onclick="remBxTout(true)">Tout ouvrir</button><button class="puce-claire" onclick="remBxTout(false)">Tout fermer</button></div>
+    <div class="pil-aide" role="status">${B.charge ? "Chargement du stock du magasin…" : `<b>${pilNb(n)}</b> référence${n > 1 ? "s" : ""} dans <b>${pilNb(G.length)}</b> marque${G.length > 1 ? "s" : ""}, ${pilNb(pieces)} pièces ${B.mag ? "dans ce magasin" : "en magasin"}.`}</div>
+    ${B.charge ? "" : G.map(([m, L], i) => `<details class="bx-marque" data-i="${i}" ${B.ouverts.has(m) ? "open" : ""} ontoggle="remBxMarque(this)"><summary><b>${echapperHTML(m)}</b><span>${pilNb(L.length)} référence${L.length > 1 ? "s" : ""} · ${pilNb(L.reduce((u, l) => u + remBxQte(l), 0))} pièces</span></summary>
+      <div class="bx-grille">${B.ouverts.has(m) ? remBxCartes(L) : ""}</div></details>`).join("") || `<div class="pil-vide">Aucune référence.</div>`}`;
+}
+function remBxMarque(el) {
+  const B = remBx(), g = remBxGroupes()[Number(el.dataset.i)]; if (!g) return;
+  if (el.open) { B.ouverts.add(g[0]); const z = el.querySelector(".bx-grille"); if (z && !z.childElementCount) z.innerHTML = remBxCartes(g[1]); } else B.ouverts.delete(g[0]);
+}
+function remBxTout(ouvrir) { const B = remBx(); B.ouverts = new Set(ouvrir ? remBxGroupes().map(g => g[0]) : []); remDessinerBx(); }
+async function remBxMag(code) {
+  const B = remBx(); B.mag = code; B.stock = null; B.charge = !!code; remDessinerBx(); if (!code) return;
+  try { const s = await api("/rest/v1/rpc/remises_stock_magasin", { corps: { p_magasin: code } }); if (B.mag !== code) return; B.stock = s || {}; }
+  catch (e) { if (B.mag === code) { B.mag = ""; alert("Stock du magasin illisible : " + (e.donnees?.message || e.message || "")); } }
+  B.charge = false; remDessinerBx();
 }
 function remGarder() {   // ce qui est saisi survit au redessin
   const R = remEtat(), v = id => document.getElementById(id)?.value;
@@ -14859,7 +14917,7 @@ function remDessinerProp() {
   remPropTable();
 }
 function remFiltre(cle, v) { const R = remEtat(); R[cle] = v; R.pn = 60; R.pc.clear(); remDessinerProp(); }
-function remJours(j) { const R = remEtat(); R.propJours = j; R.prop = null; R.pc.clear(); R.pcts.clear(); remCharger(); }
+function remJours(j) { const R = remEtat(); R.propJours = j; R.prop = null; R.bxProp = null; R.pc.clear(); R.pcts.clear(); remCharger(); }
 function remPropBarre() {
   const z = document.getElementById("rem-prop-barre"), R = remEtat(); if (!z) return;
   const n = R.pc.size, off = n ? "" : "disabled style=\"opacity:.45\"", auj = affIso(new Date());
