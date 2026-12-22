@@ -13618,6 +13618,15 @@ function saisonCle(s) {
 // Pour les listes de remises : tout ce qui est avant 26 Q1 forme un seul groupe « Ancienne saison », rangé après les saisons récentes.
 const saisonRang = s => { const c = saisonCle(s); return c >= 261 ? c : 1; };
 const saisonNom = s => saisonCle(s) >= 261 ? String(s).trim() : "Ancienne saison";
+// Textile, chaussures ou accessoires, d'après la famille Fastmag (le rayon sert de repli quand la famille ne dit rien).
+const UNIVERS = ["Textile", "Chaussures", "Accessoires"];
+function universProduit(l) {
+  const f = String(l.famille || "").toUpperCase(), ry = String(l.rayon || "").toUpperCase();
+  if (/FOOTWEAR|CHAUSS|CLAQUET/.test(f)) return "Chaussures";
+  if (/ACCES|CASQUETTE|BONNET|BAG|^CD$/.test(f)) return "Accessoires";
+  if (["", "YOUTH", "SPORTSWEAR", "LACOSTE", "HOMME"].includes(f) && ry === "FOOTWEAR") return "Chaussures";
+  return "Textile";
+}
 const pdfOctets = s => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
 function pdfTexte(s) {
   return String(s ?? "").replace(/€/g, "\x80").replace(/[−–—]/g, "-").replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, "...").replace(/œ/g, "\x9c").replace(/Œ/g, "\x8c")
@@ -13648,7 +13657,7 @@ async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = ()
   const urls = [...new Set(lignes.map(l => l.photo).filter(Boolean))], images = new Map(); let fait = 0, i = 0;
   await Promise.all(Array.from({ length: 10 }, async () => { while (i < urls.length) { const u = urls[i++]; const im = await pdfImage(u); if (im) images.set(u, im); suivi(++fait, urls.length); } }));
   // 2. mise en page : A4, une bande par marque, puis des cartes à 5 par ligne (photo, remise, nom, référence, prix, stock)
-  const L = [...lignes].sort((a, b) => String(a.marque || "").localeCompare(String(b.marque || ""), "fr") || saisonRang(b.saison) - saisonRang(a.saison) || Number(b.stock) - Number(a.stock) || Number(b.pct) - Number(a.pct) || String(a.reference).localeCompare(String(b.reference)));
+  const L = lignes.map(l => ({ ...l, univers: universProduit(l) })).sort((a, b) => UNIVERS.indexOf(a.univers) - UNIVERS.indexOf(b.univers) || String(a.marque || "").localeCompare(String(b.marque || ""), "fr") || saisonRang(b.saison) - saisonRang(a.saison) || Number(b.stock) - Number(a.stock) || Number(b.pct) - Number(a.pct) || String(a.reference).localeCompare(String(b.reference)));
   const W = 595, H = 842, M = 28, COLS = 5, G = 7, CW = (W - 2 * M - G * (COLS - 1)) / COLS, PH = 75, CH = PH + 45, HM = 20, BAS = M + 10, pages = []; let p = null, y = 0;
   const eur = n => n == null ? "" : Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const txt = (t, x, yy, taille, gras, ton, droite) => { const s = String(t ?? ""); if (!s) return 0; const lg = pdfLargeur(s, taille, gras), xx = droite ? x - lg : x;
@@ -13657,9 +13666,14 @@ async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = ()
     txt(titre, M, y - 11, 12, true); txt(sousTitre, M, y - 23, 8, false, true); y -= 32; };
   const bande = (m, n, suite) => { p.ops.push(`0.92 g ${M} ${(y - HM + 4).toFixed(1)} ${W - 2 * M} ${HM - 6} re f`); txt(m + (suite ? " (suite)" : ""), M + 6, y - HM + 8.5, 9.5, true);
     txt(`${n} référence${n > 1 ? "s" : ""}`, W - M - 6, y - HM + 8.5, 7.5, false, true, true); y -= HM; };
-  const G2 = new Map(); for (const l of L) { const m = l.marque || "Sans marque"; if (!G2.has(m)) G2.set(m, []); G2.get(m).push(l); }
-  for (const [m, T] of G2) {
-    if (!p || y - HM - CH < BAS) nouvelle();
+  // une partie par univers (textile, chaussures, accessoires), chacune sur une nouvelle page, puis une bande par marque
+  const G2 = new Map(); for (const l of L) { const m = l.univers + "\u0000" + (l.marque || "Sans marque"); if (!G2.has(m)) G2.set(m, []); G2.get(m).push(l); }
+  let univers = null;
+  for (const [cle, T] of G2) {
+    const [u, m] = cle.split("\u0000");
+    if (u !== univers) { univers = u; nouvelle(); const n = L.filter(x => x.univers === u).length;
+      p.ops.push(`0.1 g ${M} ${(y - 22).toFixed(1)} ${W - 2 * M} 20 re f`); txt(u.toUpperCase(), M + 6, y - 16, 11, true, "b"); txt(`${n} référence${n > 1 ? "s" : ""}`, W - M - 6, y - 15.5, 8, false, "b", true); y -= 26; }
+    else if (y - HM - CH < BAS) nouvelle();
     bande(m, T.length);
     T.forEach((l, k) => {
       const col = k % COLS;
@@ -15005,7 +15019,7 @@ async function remBxPdf(btn) {
   try {
     const r = await pdfListeRemises({ titre: `Boxing day · ${nom}`, fichier: `BOXING_DAY_${B.mag}_${affIso(new Date()).replace(/-/g, "")}.pdf`,
       sousTitre: `PROPOSITIONS NON VALIDÉES · ${L.length} références en stock · édité le ${affJour(affIso(new Date()))}`,
-      lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: remBxQte(l), saison: l.saison, detail: "", photo: l.photo })) },
+      lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: remBxQte(l), saison: l.saison, famille: l.famille, rayon: l.rayon, detail: "", photo: l.photo })) },
       (f, t) => { if (etat) etat.textContent = `Préparation du PDF : photos ${f} / ${t}…`; });
     if (etat) etat.textContent = `PDF téléchargé : ${r.pages} pages.`;
   } catch (e) { alert("PDF impossible : " + (e.message || e)); }
