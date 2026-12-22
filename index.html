@@ -13603,6 +13603,18 @@ function exporterPilotage() {
 
 /* ---- PDF fait à la main, sans bibliothèque : Helvetica standard, photos converties en JPEG dans le navigateur ----
    pdfListeRemises({ titre, sousTitre, fichier, lignes: [{ marque, designation, reference, base, prix, pct, stock, detail, photo }] }, suivi) */
+// Rang d'une saison, la plus récente en tête : 27 Q1 > 26 Q4 > … > AH21 ; les permanents passent devant, les saisons illisibles à la fin.
+function saisonCle(s) {
+  s = String(s || "").trim().toUpperCase(); let m;
+  if (s === "PERMANENT" || s === "ITM") return 999;
+  if ((m = s.match(/^(\d\d) Q(\d)$/))) return m[1] * 10 + Number(m[2]);
+  if ((m = s.match(/^Q(\d) (\d\d)$/))) return m[2] * 10 + Number(m[1]);
+  if ((m = s.match(/^(PE|SP)(\d\d)$/))) return m[2] * 10 + 1;
+  if ((m = s.match(/^AH(\d\d)$/))) return m[1] * 10 + 3;
+  if ((m = s.match(/^(\d\d)\/(\d\d)$/))) return m[1] * 10 + 3;
+  if ((m = s.match(/^20(\d\d)$/))) return m[1] * 10 + 1;
+  return 0;
+}
 const pdfOctets = s => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
 function pdfTexte(s) {
   return String(s ?? "").replace(/€/g, "\x80").replace(/[−–—]/g, "-").replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, "...").replace(/œ/g, "\x9c").replace(/Œ/g, "\x8c")
@@ -13633,7 +13645,7 @@ async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = ()
   const urls = [...new Set(lignes.map(l => l.photo).filter(Boolean))], images = new Map(); let fait = 0, i = 0;
   await Promise.all(Array.from({ length: 10 }, async () => { while (i < urls.length) { const u = urls[i++]; const im = await pdfImage(u); if (im) images.set(u, im); suivi(++fait, urls.length); } }));
   // 2. mise en page : A4, une bande par marque, puis des cartes à 5 par ligne (photo, remise, nom, référence, prix, stock)
-  const L = [...lignes].sort((a, b) => String(a.marque || "").localeCompare(String(b.marque || ""), "fr") || Number(b.pct) - Number(a.pct) || Number(b.stock) - Number(a.stock) || String(a.reference).localeCompare(String(b.reference)));
+  const L = [...lignes].sort((a, b) => String(a.marque || "").localeCompare(String(b.marque || ""), "fr") || saisonCle(b.saison) - saisonCle(a.saison) || Number(b.stock) - Number(a.stock) || Number(b.pct) - Number(a.pct) || String(a.reference).localeCompare(String(b.reference)));
   const W = 595, H = 842, M = 28, COLS = 5, G = 7, CW = (W - 2 * M - G * (COLS - 1)) / COLS, PH = 75, CH = PH + 45, HM = 20, BAS = M + 10, pages = []; let p = null, y = 0;
   const eur = n => n == null ? "" : Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const txt = (t, x, yy, taille, gras, ton, droite) => { const s = String(t ?? ""); if (!s) return 0; const lg = pdfLargeur(s, taille, gras), xx = droite ? x - lg : x;
@@ -13657,7 +13669,7 @@ async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = ()
       const rem = `-${Number(l.pct)} %`, lr = pdfLargeur(rem, 8, true) + 9;
       p.ops.push(`1 0.35 0 rg ${(x + 3).toFixed(1)} ${(y - 15).toFixed(1)} ${lr.toFixed(1)} 12 re f`); txt(rem, x + 7.5, y - 12, 8, true, "b");
       txt(pdfCouper(l.designation || l.reference, 7.5, true, CW - 1), x, y - PH - 10, 7.5, true);
-      txt(pdfCouper(l.reference, 6.5, false, CW - 1), x, y - PH - 19, 6.5, false, true);
+      txt(pdfCouper(l.reference + (l.saison ? " · " + l.saison : ""), 6.5, false, CW - 1), x, y - PH - 19, 6.5, false, true);
       const lb = txt(eur(l.base), x, y - PH - 29, 7, false, true); p.ops.push(`0.45 G 0.5 w ${x.toFixed(1)} ${(y - PH - 26.6).toFixed(1)} m ${(x + lb).toFixed(1)} ${(y - PH - 26.6).toFixed(1)} l S`);
       txt(eur(l.prix), x + lb + 4, y - PH - 29, 8.5, true); txt(`Stock ${l.stock ?? ""}`, x + CW, y - PH - 29, 7, true, false, true);
       txt(pdfCouper(String(l.detail || "").replace(/ ×/g, "×").replace(/ · /g, "  "), 6.5, false, CW - 1), x, y - PH - 38, 6.5, false);
@@ -13705,11 +13717,11 @@ function pilAutGroupes() {
   const q = (PIL.autQ || "").trim().toLowerCase(), G = new Map();
   for (const l of PIL.aut?.lignes || []) { if (q && !`${l.reference} ${l.designation || ""} ${l.marque || ""}`.toLowerCase().includes(q)) continue;
     const m = l.marque || "Sans marque"; if (!G.has(m)) G.set(m, []); G.get(m).push(l); }
-  for (const L of G.values()) L.sort((a, b) => Number(b.pct) - Number(a.pct) || Number(b.stock) - Number(a.stock) || String(a.reference).localeCompare(String(b.reference)));
+  for (const L of G.values()) L.sort((a, b) => saisonCle(b.saison) - saisonCle(a.saison) || Number(b.stock) - Number(a.stock) || Number(b.pct) - Number(a.pct) || String(a.reference).localeCompare(String(b.reference)));
   return [...G.entries()].sort((a, b) => a[0].localeCompare(b[0], "fr"));
 }
 const pilAutCartes = L => L.map(l => `<div class="bx-carte"><div class="bx-photo">${l.photo ? `<img loading="lazy" src="${echapperHTML(l.photo)}" alt="">` : ""}<span class="bx-pct">−${Number(l.pct)} %</span></div>
-    <b>${echapperHTML(l.designation || l.reference)}</b><i>${echapperHTML(l.reference)}</i>
+    <b>${echapperHTML(l.designation || l.reference)}</b><i>${echapperHTML(l.reference)}${l.saison ? " · " + echapperHTML(l.saison) : ""}</i>
     <span><s>${affEur(l.base)}</s> <b>${affEur(l.prix)}</b></span><i>Stock : ${pilNb(l.stock)}${l.a_venir ? ` · dès le ${affJour(l.du)}` : ""}</i><i>${echapperHTML(pilAutTailles(l))}</i></div>`).join("");
 function dessinerPilAutorisees() {
   const corps = document.getElementById("pil-corps"), d = PIL.aut; if (!corps || !d) return;
@@ -14953,7 +14965,7 @@ const remBxQte = l => { const B = remBx(); return B.mag ? Number(B.stock?.[l.ref
 function remBxGroupes() {
   const G = new Map();
   for (const l of remBxLignes()) { const m = l.marque || "Sans marque"; if (!G.has(m)) G.set(m, []); G.get(m).push(l); }
-  for (const L of G.values()) L.sort((a, b) => Number(b.propose) - Number(a.propose) || remBxQte(b) - remBxQte(a) || String(a.reference).localeCompare(String(b.reference)));
+  for (const L of G.values()) L.sort((a, b) => saisonCle(b.saison) - saisonCle(a.saison) || remBxQte(b) - remBxQte(a) || Number(b.propose) - Number(a.propose) || String(a.reference).localeCompare(String(b.reference)));
   return [...G.entries()].sort((a, b) => a[0].localeCompare(b[0], "fr"));
 }
 function remBxCartes(L) {
@@ -14990,7 +15002,7 @@ async function remBxPdf(btn) {
   try {
     const r = await pdfListeRemises({ titre: `Boxing day · ${nom}`, fichier: `BOXING_DAY_${B.mag}_${affIso(new Date()).replace(/-/g, "")}.pdf`,
       sousTitre: `PROPOSITIONS NON VALIDÉES · ${L.length} références en stock · édité le ${affJour(affIso(new Date()))}`,
-      lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: remBxQte(l), detail: l.saison || "", photo: l.photo })) },
+      lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: remBxQte(l), saison: l.saison, detail: "", photo: l.photo })) },
       (f, t) => { if (etat) etat.textContent = `Préparation du PDF : photos ${f} / ${t}…`; });
     if (etat) etat.textContent = `PDF téléchargé : ${r.pages} pages.`;
   } catch (e) { alert("PDF impossible : " + (e.message || e)); }
