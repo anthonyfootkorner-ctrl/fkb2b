@@ -13321,6 +13321,7 @@ function pilDatesPerso() {
 function pilPeriode(p) { PIL.periode = p; PIL.lignes = null; dessinerPilFiltres(); chargerPilotage(); }
 
 async function chargerPilotage() {
+  if (PIL.onglet === "autorisees") return chargerPilAutorisees();
   if (PIL.onglet === "top") return chargerPilTop();
   if (PIL.onglet === "parts") return chargerPilParts();
   if (PIL.onglet === "stocks") return chargerPilStocks();
@@ -13600,11 +13601,143 @@ function exporterPilotage() {
   telechargerXlsx(`PILOTAGE_REMISES_${du.replace(/-/g, "")}_${au.replace(/-/g, "")}.xlsx`, feuilles);
 }
 
+/* ---- PDF fait à la main, sans bibliothèque : Helvetica standard, photos converties en JPEG dans le navigateur ----
+   pdfListeRemises({ titre, sousTitre, fichier, lignes: [{ marque, designation, reference, base, prix, pct, stock, detail, photo }] }, suivi) */
+const pdfOctets = s => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
+function pdfTexte(s) {
+  return String(s ?? "").replace(/€/g, "\x80").replace(/[−–—]/g, "-").replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/…/g, "...").replace(/œ/g, "\x9c").replace(/Œ/g, "\x8c")
+    .replace(/[\u202f\u00a0]/g, " ").replace(/[^\x20-\xff]/g, "?").replace(/[\\()]/g, "\\$&");
+}
+function pdfLargeur(t, taille, gras) {
+  let w = 0;
+  for (const c of String(t)) w += "iljI.,:;'|! ".includes(c) ? 278 : "ft()-r/".includes(c) ? 333 : "mwMW%".includes(c) ? 860 : /[A-ZÀ-Ý]/.test(c) ? 690 : 556;
+  return w * taille / 1000 * (gras ? 1.06 : 1);
+}
+function pdfCouper(t, taille, gras, max) { t = String(t ?? ""); if (pdfLargeur(t, taille, gras) <= max) return t; while (t.length > 1 && pdfLargeur(t + "...", taille, gras) > max) t = t.slice(0, -1); return t.trimEnd() + "..."; }
+function pdfImage(url) {
+  return new Promise(fin => {
+    const im = new Image(); let rendu = false; const res = v => { if (!rendu) { rendu = true; fin(v); } };
+    setTimeout(() => res(null), 15000);
+    im.crossOrigin = "anonymous"; im.onerror = () => res(null);
+    im.onload = () => { try {
+      const k = Math.min(1, 132 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+      c.toBlob(async b => res(b ? { w: c.width, h: c.height, o: new Uint8Array(await b.arrayBuffer()) } : null), "image/jpeg", 0.82);
+    } catch { res(null); } };
+    im.src = url + (url.includes("?") ? "&" : "?") + "width=140";
+  });
+}
+async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = () => {}) {
+  // 1. photos, dix à la fois
+  const urls = [...new Set(lignes.map(l => l.photo).filter(Boolean))], images = new Map(); let fait = 0, i = 0;
+  await Promise.all(Array.from({ length: 10 }, async () => { while (i < urls.length) { const u = urls[i++]; const im = await pdfImage(u); if (im) images.set(u, im); suivi(++fait, urls.length); } }));
+  // 2. mise en page : A4, une bande par marque, une ligne par produit
+  const L = [...lignes].sort((a, b) => String(a.marque || "").localeCompare(String(b.marque || ""), "fr") || Number(b.pct) - Number(a.pct) || String(a.reference).localeCompare(String(b.reference)));
+  const W = 595, H = 842, M = 36, HL = 50, HM = 22, pages = []; let p = null, y = 0, marque = null;
+  const eur = n => n == null ? "" : Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const txt = (t, x, yy, taille, gras, gris, droite) => { const s = String(t ?? ""); if (!s) return; const xx = droite ? x - pdfLargeur(s, taille, gras) : x;
+    p.ops.push(`${gris === "o" ? "1 0.35 0 rg" : gris ? "0.45 g" : "0 g"} BT /${gras ? "F2" : "F1"} ${taille} Tf ${xx.toFixed(1)} ${yy.toFixed(1)} Td (${pdfTexte(s)}) Tj ET`); };
+  const nouvelle = () => { p = { ops: [], images: new Set() }; pages.push(p); y = H - M;
+    txt(titre, M, y - 12, 13, true); txt(sousTitre, M, y - 26, 8.5, false, true); y -= 40;
+    [["Stock", 404], ["Remise", 452], ["Prix de base", 504], ["Prix remisé", W - M]].forEach(([t, x]) => txt(t, x, y, 7.5, false, true, true));
+    txt("Produit", M + 52, y, 7.5, false, true); y -= 6; p.ops.push(`0.6 G 0.6 w ${M} ${y} m ${W - M} ${y} l S`); };
+  for (const l of L) {
+    const m = l.marque || "Sans marque", bande = m !== marque;
+    if (!p || y - HL - (bande ? HM : 0) < M + 14) nouvelle();
+    if (bande) { marque = m; const n = L.filter(x => (x.marque || "Sans marque") === m).length;
+      p.ops.push(`0.92 g ${M} ${(y - HM + 3).toFixed(1)} ${W - 2 * M} ${HM - 6} re f`); txt(m, M + 6, y - HM + 8, 10, true); txt(`${n} référence${n > 1 ? "s" : ""}`, W - M - 6, y - HM + 8, 8, false, true, true); y -= HM; }
+    const im = l.photo && images.get(l.photo);
+    if (im) { const k = Math.min(42 / im.w, 42 / im.h), w = im.w * k, h = im.h * k; if (!im.nom) im.nom = "Im" + (images.n = (images.n || 0) + 1);
+      p.images.add(im); p.ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${(M + (42 - w) / 2).toFixed(1)} ${(y - 46 + (42 - h) / 2).toFixed(1)} cm /${im.nom} Do Q`); }
+    txt(pdfCouper(l.designation || l.reference, 9.5, true, 285), M + 52, y - 15, 9.5, true);
+    txt(pdfCouper(l.reference, 8, false, 320), M + 52, y - 27, 8, false, true);
+    txt(pdfCouper(l.detail || "", 8, false, 290), M + 52, y - 39, 8, false);
+    txt(String(l.stock ?? ""), 404, y - 22, 11, true, false, true); txt(`-${Number(l.pct)} %`, 452, y - 22, 11, true, "o", true);
+    txt(eur(l.base), 504, y - 22, 9, false, true, true); txt(eur(l.prix), W - M, y - 22, 11, true, false, true);
+    y -= HL; p.ops.push(`0.88 G 0.4 w ${M} ${y} m ${W - M} ${y} l S`);
+  }
+  if (!p) { nouvelle(); txt("Aucune référence.", M, y - 20, 10); }
+  pages.forEach((pg, n) => pg.ops.push(`0.45 g BT /F1 7.5 Tf ${W - M - 50} 20 Td (Page ${n + 1} / ${pages.length}) Tj ET`));
+  // 3. écriture du fichier
+  const imgs = [...images.values()].filter(x => x.nom), morceaux = [], pos = []; let taille = 0, num = 0;
+  const ecrire = o => { const b = typeof o === "string" ? pdfOctets(o) : o; morceaux.push(b); taille += b.length; };
+  const objet = (corps, flux) => { pos[++num] = taille; ecrire(`${num} 0 obj\n${corps}\n`); if (flux) { ecrire("stream\n"); ecrire(flux); ecrire("\nendstream\n"); } ecrire("endobj\n"); return num; };
+  ecrire("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n");
+  const nPages = pages.length, base = 4 + imgs.length;   // 1 catalogue, 2 pages, 3-4 polices, puis les images, puis page + contenu
+  objet("<< /Type /Catalog /Pages 2 0 R >>");
+  objet(`<< /Type /Pages /Count ${nPages} /Kids [${pages.map((_, n) => `${base + 1 + 2 * n} 0 R`).join(" ")}] >>`);
+  objet("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+  objet("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  for (const im of imgs) im.obj = objet(`<< /Type /XObject /Subtype /Image /Width ${im.w} /Height ${im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.o.length} >>`, im.o);
+  for (const pg of pages) { const flux = pdfOctets(pg.ops.join("\n"));
+    objet(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << ${[...pg.images].map(im => `/${im.nom} ${im.obj} 0 R`).join(" ")} >> >> /Contents ${num + 2} 0 R >>`);
+    objet(`<< /Length ${flux.length} >>`, flux); }
+  const xref = taille;
+  ecrire(`xref\n0 ${num + 1}\n0000000000 65535 f \n${pos.slice(1).map(o => String(o).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size ${num + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const blob = new Blob(morceaux, { type: "application/pdf" });
+  if (fichier) { const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: fichier }); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  return { pages: nPages, photos: imgs.length, octets: taille, blob };
+}
+
+/* ---- Pilotage secteur · onglet Remises autorisées ----
+   Ce que le magasin a le droit de remiser, pour les seules références qu'il a en stock : photo, marque, remise, prix, stock par taille.
+   Calcul : remises_magasin (remises validées par le siège, en cours ou à venir). PDF à télécharger pour l'afficher en réserve. */
+async function chargerPilAutorisees() {
+  const corps = document.getElementById("pil-corps"); if (!corps) return;
+  const mags = pilMagasins(), jeton = ++PIL.chargement, seul = pilSeul();
+  if (seul) PIL.autMag = seul; else if (!mags.some(m => m.code === PIL.autMag)) PIL.autMag = PIL.choisis[0] || mags[0]?.code;
+  corps.innerHTML = `<div class="pil-vide">Chargement…</div>`;
+  try { const d = await api("/rest/v1/rpc/remises_magasin", { corps: { p_magasin: PIL.autMag } }); if (jeton !== PIL.chargement) return; PIL.aut = d; }
+  catch (e) { if (jeton === PIL.chargement) corps.innerHTML = `<div class="pil-vide">Chargement impossible : ${echapperHTML((e.donnees?.message || e.message || "").slice(0, 200))}</div>`; return; }
+  PIL.autQ ??= ""; PIL.autOuverts = new Set();
+  dessinerPilAutorisees();
+}
+const pilAutTailles = l => [...(l.tailles || [])].sort((a, b) => cleTaille(a.t) - cleTaille(b.t)).map(x => `${x.t} ×${x.q}`).join(" · ");
+function pilAutGroupes() {
+  const q = (PIL.autQ || "").trim().toLowerCase(), G = new Map();
+  for (const l of PIL.aut?.lignes || []) { if (q && !`${l.reference} ${l.designation || ""} ${l.marque || ""}`.toLowerCase().includes(q)) continue;
+    const m = l.marque || "Sans marque"; if (!G.has(m)) G.set(m, []); G.get(m).push(l); }
+  for (const L of G.values()) L.sort((a, b) => Number(b.pct) - Number(a.pct) || Number(b.stock) - Number(a.stock) || String(a.reference).localeCompare(String(b.reference)));
+  return [...G.entries()].sort((a, b) => a[0].localeCompare(b[0], "fr"));
+}
+const pilAutCartes = L => L.map(l => `<div class="bx-carte"><div class="bx-photo">${l.photo ? `<img loading="lazy" src="${echapperHTML(l.photo)}" alt="">` : ""}<span class="bx-pct">−${Number(l.pct)} %</span></div>
+    <b>${echapperHTML(l.designation || l.reference)}</b><i>${echapperHTML(l.reference)}</i>
+    <span><s>${affEur(l.base)}</s> <b>${affEur(l.prix)}</b></span><i>Stock : ${pilNb(l.stock)}${l.a_venir ? ` · dès le ${affJour(l.du)}` : ""}</i><i>${echapperHTML(pilAutTailles(l))}</i></div>`).join("");
+function dessinerPilAutorisees() {
+  const corps = document.getElementById("pil-corps"), d = PIL.aut; if (!corps || !d) return;
+  const mags = pilMagasins(), G = pilAutGroupes(), n = G.reduce((t, [, L]) => t + L.length, 0), pieces = G.reduce((t, [, L]) => t + L.reduce((u, l) => u + Number(l.stock), 0), 0), tout = n <= 300;
+  corps.innerHTML = `<div class="pil-carte"><h2>Remises autorisées · ${echapperHTML(d.nom || d.magasin)}</h2>
+    <div class="pil-aide">Les remises validées par le siège, pour les références que le magasin a en stock${d.stock_maj ? ` (stock du ${affJour(d.stock_maj)})` : ""}. Toute autre remise n'est pas autorisée.</div>
+    <div class="dash-ligne">${mags.length > 1 ? `<select aria-label="Magasin" onchange="PIL.autMag = this.value; PIL.choisis = []; dessinerPilFiltres(); chargerPilAutorisees()">${mags.map(m => `<option value="${echapperHTML(m.code)}" ${m.code === d.magasin ? "selected" : ""}>${echapperHTML(m.nom)}</option>`).join("")}</select>` : ""}
+      <input type="search" placeholder="Référence, produit, marque" value="${echapperHTML(PIL.autQ || "")}" onchange="PIL.autQ = this.value; dessinerPilAutorisees()" style="min-width:220px">
+      <button class="puce-claire forte" onclick="pilAutPdf(this)" ${n ? "" : "disabled"}>Télécharger le PDF</button></div>
+    <div class="pil-aide" role="status" id="pil-aut-etat"><b>${pilNb(n)}</b> référence${n > 1 ? "s" : ""} dans <b>${pilNb(G.length)}</b> marque${G.length > 1 ? "s" : ""}, ${pilNb(pieces)} pièces en stock.</div>
+    ${G.map(([m, L], i) => { const o = tout || PIL.autOuverts.has(m); return `<details class="bx-marque" data-i="${i}" ${o ? "open" : ""} ontoggle="pilAutMarque(this)"><summary><b>${echapperHTML(m)}</b><span>${pilNb(L.length)} référence${L.length > 1 ? "s" : ""} · ${pilNb(L.reduce((u, l) => u + Number(l.stock), 0))} pièces</span></summary>
+      <div class="bx-grille">${o ? pilAutCartes(L) : ""}</div></details>`; }).join("") || `<div class="pil-vide" style="padding:22px 0">Aucune remise autorisée pour ce magasin en ce moment.</div>`}</div>`;
+}
+function pilAutMarque(el) {
+  const g = pilAutGroupes()[Number(el.dataset.i)]; if (!g) return;
+  if (el.open) { PIL.autOuverts.add(g[0]); const z = el.querySelector(".bx-grille"); if (z && !z.childElementCount) z.innerHTML = pilAutCartes(g[1]); } else PIL.autOuverts.delete(g[0]);
+}
+async function pilAutPdf(btn) {
+  const d = PIL.aut, L = pilAutGroupes().flatMap(g => g[1]), etat = document.getElementById("pil-aut-etat"), avant = etat?.innerHTML; if (!d || !L.length) return;
+  btn.disabled = true;
+  try {
+    const r = await pdfListeRemises({ titre: `Remises autorisées · ${d.nom || d.magasin}`, fichier: `REMISES_${d.magasin}_${affIso(new Date()).replace(/-/g, "")}.pdf`,
+      sousTitre: `${L.length} références en stock${d.stock_maj ? ` · stock du ${affJour(d.stock_maj)}` : ""} · édité le ${affJour(affIso(new Date()))}`,
+      lignes: L.map(l => ({ ...l, detail: (l.a_venir ? `Dès le ${affJour(l.du)} · ` : "") + pilAutTailles(l) })) },
+      (f, t) => { if (etat) etat.textContent = `Préparation du PDF : photos ${f} / ${t}…`; });
+    if (etat) etat.innerHTML = `PDF téléchargé : ${r.pages} page${r.pages > 1 ? "s" : ""}.`;
+  } catch (e) { if (etat) etat.innerHTML = avant; alert("PDF impossible : " + (e.message || e)); }
+  btn.disabled = false;
+}
+
 /* ---- Pilotage secteur · onglet Top produits ----
    Ce qui se vend le mieux dans les succursales choisies : classement en pièces, en CA ou en ROS, avec le stock,
    la couverture et le stock central, pour repérer ce qu'il faut réassortir. Calcul : pilotage_top_produits. */
-const PIL_ONGLETS = [["remises", "Remises"], ["top", "Top produits"], ["parts", "Parts de marché"], ["stocks", "Stocks"], ["arrivages", "Arrivages"]];
-const PIL_ONGLETS_PRETS = new Set(["remises", "top", "parts", "stocks", "arrivages"]);
+const PIL_ONGLETS = [["remises", "Remises"], ["autorisees", "Remises autorisées"], ["top", "Top produits"], ["parts", "Parts de marché"], ["stocks", "Stocks"], ["arrivages", "Arrivages"]];
+const PIL_ONGLETS_PRETS = new Set(["remises", "autorisees", "top", "parts", "stocks", "arrivages"]);
 function dessinerPilOnglets() {
   const nav = document.getElementById("pil-onglets");
   if (!nav) return;
@@ -14833,14 +14966,28 @@ function remDessinerBx() {
     <div class="dash-ligne"><select aria-label="Magasin" onchange="remBxMag(this.value)">${opt("", "Tous les magasins", !B.mag)}${mags.map(([c, l]) => opt(c, l, B.mag === c)).join("")}</select>
       <select aria-label="Remise" onchange="remBx().pct = this.value; remDessinerBx()">${opt("", "Toutes les remises", !B.pct)}${pcts.map(p => opt(String(p), `−${p} %`, String(B.pct) === String(p))).join("")}</select>
       <input type="search" placeholder="Référence, produit, marque" value="${echapperHTML(B.q)}" onchange="remBx().q = this.value; remDessinerBx()" style="min-width:220px">
-      <button class="puce-claire" onclick="remBxTout(true)">Tout ouvrir</button><button class="puce-claire" onclick="remBxTout(false)">Tout fermer</button></div>
-    <div class="pil-aide" role="status">${B.charge ? "Chargement du stock du magasin…" : `<b>${pilNb(n)}</b> référence${n > 1 ? "s" : ""} dans <b>${pilNb(G.length)}</b> marque${G.length > 1 ? "s" : ""}, ${pilNb(pieces)} pièces ${B.mag ? "dans ce magasin" : "en magasin"}.`}</div>
+      <button class="puce-claire" onclick="remBxTout(true)">Tout ouvrir</button><button class="puce-claire" onclick="remBxTout(false)">Tout fermer</button>
+      <button class="puce-claire forte" onclick="remBxPdf(this)" ${B.mag && n && !B.charge ? "" : "disabled style=\"opacity:.45\""} title="Choisissez un magasin">PDF du magasin</button></div>
+    <div class="pil-aide" role="status" id="rem-bx-etat">${B.charge ? "Chargement du stock du magasin…" : `<b>${pilNb(n)}</b> référence${n > 1 ? "s" : ""} dans <b>${pilNb(G.length)}</b> marque${G.length > 1 ? "s" : ""}, ${pilNb(pieces)} pièces ${B.mag ? "dans ce magasin" : "en magasin"}.`}</div>
     ${B.charge ? "" : G.map(([m, L], i) => `<details class="bx-marque" data-i="${i}" ${B.ouverts.has(m) ? "open" : ""} ontoggle="remBxMarque(this)"><summary><b>${echapperHTML(m)}</b><span>${pilNb(L.length)} référence${L.length > 1 ? "s" : ""} · ${pilNb(L.reduce((u, l) => u + remBxQte(l), 0))} pièces</span></summary>
       <div class="bx-grille">${B.ouverts.has(m) ? remBxCartes(L) : ""}</div></details>`).join("") || `<div class="pil-vide">Aucune référence.</div>`}`;
 }
 function remBxMarque(el) {
   const B = remBx(), g = remBxGroupes()[Number(el.dataset.i)]; if (!g) return;
   if (el.open) { B.ouverts.add(g[0]); const z = el.querySelector(".bx-grille"); if (z && !z.childElementCount) z.innerHTML = remBxCartes(g[1]); } else B.ouverts.delete(g[0]);
+}
+async function remBxPdf(btn) {
+  const R = remEtat(), B = remBx(), L = remBxLignes(), etat = document.getElementById("rem-bx-etat"); if (!B.mag || !L.length) return;
+  const nom = [...R.suivi, ...AFF.magasins].find(m => m.code === B.mag)?.nom || B.mag;
+  btn.disabled = true;
+  try {
+    const r = await pdfListeRemises({ titre: `Boxing day · ${nom}`, fichier: `BOXING_DAY_${B.mag}_${affIso(new Date()).replace(/-/g, "")}.pdf`,
+      sousTitre: `PROPOSITIONS NON VALIDÉES · ${L.length} références en stock · édité le ${affJour(affIso(new Date()))}`,
+      lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: remBxQte(l), detail: l.saison || "", photo: l.photo })) },
+      (f, t) => { if (etat) etat.textContent = `Préparation du PDF : photos ${f} / ${t}…`; });
+    if (etat) etat.textContent = `PDF téléchargé : ${r.pages} pages.`;
+  } catch (e) { alert("PDF impossible : " + (e.message || e)); }
+  btn.disabled = false;
 }
 function remBxTout(ouvrir) { const B = remBx(); B.ouverts = new Set(ouvrir ? remBxGroupes().map(g => g[0]) : []); remDessinerBx(); }
 async function remBxMag(code) {
@@ -14876,7 +15023,7 @@ const REM_REGLES = { ancien: "Ancien stock", q1: "26 Q1", q2: "26 Q2", couv: "Co
   m_pct: "Modifié à la main", b_ancien: "Ancienne saison (avant 26 Q1)", b_fin: "Moins de 5 sem. : fin de stock", b_5fort: "5 à 10 sem., ROS 1,5 et plus", b_5faible: "5 à 10 sem., ROS sous 1", b_10fort: "Plus de 10 sem., ROS 1 et plus", b_10faible: "Plus de 10 sem., ROS sous 1", b_10co: "Plus de 10 sem., C/O", b_hiver: "Bonnet, cagoule, gants : plus de 8 sem." };
 /* Essai Boxing day : ce que les règles laissent au prix de base, et pourquoi */
 const REM_LAISSES = { m_retire: "Retiré à la main", l_co: "C/O : pas de remise", l_fort: "Moins de 5 sem., ROS 1,5 et plus", l_hiver: "Bonnet, cagoule, gants sous 8 sem.", l_trou1: "Cas non prévu : moins de 5 sem., ROS sous 1,5, 6 pièces et plus par magasin", l_trou2: "Cas non prévu : 5 à 10 sem., ROS entre 1 et 1,5", l_jamais: "Saison récente jamais vendue", verifier: "Sans prix, sans saison, fourniture ou flocage",
-  x_arrivage: "Exclu : nouvelle référence arrivée à partir du 21/12", x_chaussettes: "Exclu : chaussettes", x_gshock: "Exclu : Casio G-Shock", x_chabrand: "Exclu : sacoches Chabrand", x_oakley: "Exclu : lunettes Oakley", x_columbia: "Exclu : casquettes Columbia", x_ikao: "Exclu : Ikao (pulls H et C, références retirées)", x_mind: "Exclu : Nike Mind", x_spacer: "Exclu : Spacer adidas" };
+  x_arrivage: "Exclu : nouvelle référence arrivée à partir du 21/12", x_marque: "Exclu : marques IKAO et ADJ", x_chaussettes: "Exclu : chaussettes", x_gshock: "Exclu : Casio G-Shock", x_chabrand: "Exclu : sacoches Chabrand", x_oakley: "Exclu : lunettes Oakley", x_columbia: "Exclu : casquettes Columbia", x_ikao: "Exclu : Ikao (pulls H et C, références retirées)", x_mind: "Exclu : Nike Mind", x_spacer: "Exclu : Spacer adidas" };
 function remJeu(j) { const R = remEtat(); if (R.jeu === j) return; R.jeu = j; R.prop = null; R.regle = R.marque = R.sens = R.msgProp = ""; R.pn = 60; R.pc.clear(); R.pcts.clear(); remCharger(); }
 function remAideBoxing(d) {
   const n = c => pilNb(d.ecartes?.[c]?.refs || 0);
