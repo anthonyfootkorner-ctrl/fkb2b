@@ -13632,33 +13632,40 @@ async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = ()
   // 1. photos, dix à la fois
   const urls = [...new Set(lignes.map(l => l.photo).filter(Boolean))], images = new Map(); let fait = 0, i = 0;
   await Promise.all(Array.from({ length: 10 }, async () => { while (i < urls.length) { const u = urls[i++]; const im = await pdfImage(u); if (im) images.set(u, im); suivi(++fait, urls.length); } }));
-  // 2. mise en page : A4, une bande par marque, une ligne par produit
-  const L = [...lignes].sort((a, b) => String(a.marque || "").localeCompare(String(b.marque || ""), "fr") || Number(b.pct) - Number(a.pct) || String(a.reference).localeCompare(String(b.reference)));
-  const W = 595, H = 842, M = 36, HL = 50, HM = 22, pages = []; let p = null, y = 0, marque = null;
+  // 2. mise en page : A4, une bande par marque, puis des cartes à 5 par ligne (photo, remise, nom, référence, prix, stock)
+  const L = [...lignes].sort((a, b) => String(a.marque || "").localeCompare(String(b.marque || ""), "fr") || Number(b.pct) - Number(a.pct) || Number(b.stock) - Number(a.stock) || String(a.reference).localeCompare(String(b.reference)));
+  const W = 595, H = 842, M = 28, COLS = 5, G = 7, CW = (W - 2 * M - G * (COLS - 1)) / COLS, PH = 75, CH = PH + 45, HM = 20, BAS = M + 10, pages = []; let p = null, y = 0;
   const eur = n => n == null ? "" : Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
-  const txt = (t, x, yy, taille, gras, gris, droite) => { const s = String(t ?? ""); if (!s) return; const xx = droite ? x - pdfLargeur(s, taille, gras) : x;
-    p.ops.push(`${gris === "o" ? "1 0.35 0 rg" : gris ? "0.45 g" : "0 g"} BT /${gras ? "F2" : "F1"} ${taille} Tf ${xx.toFixed(1)} ${yy.toFixed(1)} Td (${pdfTexte(s)}) Tj ET`); };
+  const txt = (t, x, yy, taille, gras, ton, droite) => { const s = String(t ?? ""); if (!s) return 0; const lg = pdfLargeur(s, taille, gras), xx = droite ? x - lg : x;
+    p.ops.push(`${ton === "o" ? "1 0.35 0 rg" : ton === "b" ? "1 g" : ton ? "0.45 g" : "0 g"} BT /${gras ? "F2" : "F1"} ${taille} Tf ${xx.toFixed(1)} ${yy.toFixed(1)} Td (${pdfTexte(s)}) Tj ET`); return lg; };
   const nouvelle = () => { p = { ops: [], images: new Set() }; pages.push(p); y = H - M;
-    txt(titre, M, y - 12, 13, true); txt(sousTitre, M, y - 26, 8.5, false, true); y -= 40;
-    [["Stock", 404], ["Remise", 452], ["Prix de base", 504], ["Prix remisé", W - M]].forEach(([t, x]) => txt(t, x, y, 7.5, false, true, true));
-    txt("Produit", M + 52, y, 7.5, false, true); y -= 6; p.ops.push(`0.6 G 0.6 w ${M} ${y} m ${W - M} ${y} l S`); };
-  for (const l of L) {
-    const m = l.marque || "Sans marque", bande = m !== marque;
-    if (!p || y - HL - (bande ? HM : 0) < M + 14) nouvelle();
-    if (bande) { marque = m; const n = L.filter(x => (x.marque || "Sans marque") === m).length;
-      p.ops.push(`0.92 g ${M} ${(y - HM + 3).toFixed(1)} ${W - 2 * M} ${HM - 6} re f`); txt(m, M + 6, y - HM + 8, 10, true); txt(`${n} référence${n > 1 ? "s" : ""}`, W - M - 6, y - HM + 8, 8, false, true, true); y -= HM; }
-    const im = l.photo && images.get(l.photo);
-    if (im) { const k = Math.min(42 / im.w, 42 / im.h), w = im.w * k, h = im.h * k; if (!im.nom) im.nom = "Im" + (images.n = (images.n || 0) + 1);
-      p.images.add(im); p.ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${(M + (42 - w) / 2).toFixed(1)} ${(y - 46 + (42 - h) / 2).toFixed(1)} cm /${im.nom} Do Q`); }
-    txt(pdfCouper(l.designation || l.reference, 9.5, true, 285), M + 52, y - 15, 9.5, true);
-    txt(pdfCouper(l.reference, 8, false, 320), M + 52, y - 27, 8, false, true);
-    txt(pdfCouper(l.detail || "", 8, false, 290), M + 52, y - 39, 8, false);
-    txt(String(l.stock ?? ""), 404, y - 22, 11, true, false, true); txt(`-${Number(l.pct)} %`, 452, y - 22, 11, true, "o", true);
-    txt(eur(l.base), 504, y - 22, 9, false, true, true); txt(eur(l.prix), W - M, y - 22, 11, true, false, true);
-    y -= HL; p.ops.push(`0.88 G 0.4 w ${M} ${y} m ${W - M} ${y} l S`);
+    txt(titre, M, y - 11, 12, true); txt(sousTitre, M, y - 23, 8, false, true); y -= 32; };
+  const bande = (m, n, suite) => { p.ops.push(`0.92 g ${M} ${(y - HM + 4).toFixed(1)} ${W - 2 * M} ${HM - 6} re f`); txt(m + (suite ? " (suite)" : ""), M + 6, y - HM + 8.5, 9.5, true);
+    txt(`${n} référence${n > 1 ? "s" : ""}`, W - M - 6, y - HM + 8.5, 7.5, false, true, true); y -= HM; };
+  const G2 = new Map(); for (const l of L) { const m = l.marque || "Sans marque"; if (!G2.has(m)) G2.set(m, []); G2.get(m).push(l); }
+  for (const [m, T] of G2) {
+    if (!p || y - HM - CH < BAS) nouvelle();
+    bande(m, T.length);
+    T.forEach((l, k) => {
+      const col = k % COLS;
+      if (col === 0 && k > 0) y -= CH;
+      if (col === 0 && y - CH < BAS) { nouvelle(); bande(m, T.length, true); }
+      const x = M + col * (CW + G), im = l.photo && images.get(l.photo);
+      p.ops.push(`0.96 g ${x.toFixed(1)} ${(y - PH).toFixed(1)} ${CW.toFixed(1)} ${PH} re f`);
+      if (im) { const kk = Math.min((CW - 4) / im.w, (PH - 4) / im.h), w = im.w * kk, h = im.h * kk; if (!im.nom) im.nom = "Im" + (images.n = (images.n || 0) + 1);
+        p.images.add(im); p.ops.push(`q ${w.toFixed(1)} 0 0 ${h.toFixed(1)} ${(x + (CW - w) / 2).toFixed(1)} ${(y - PH + (PH - h) / 2).toFixed(1)} cm /${im.nom} Do Q`); }
+      const rem = `-${Number(l.pct)} %`, lr = pdfLargeur(rem, 8, true) + 9;
+      p.ops.push(`1 0.35 0 rg ${(x + 3).toFixed(1)} ${(y - 15).toFixed(1)} ${lr.toFixed(1)} 12 re f`); txt(rem, x + 7.5, y - 12, 8, true, "b");
+      txt(pdfCouper(l.designation || l.reference, 7.5, true, CW - 1), x, y - PH - 10, 7.5, true);
+      txt(pdfCouper(l.reference, 6.5, false, CW - 1), x, y - PH - 19, 6.5, false, true);
+      const lb = txt(eur(l.base), x, y - PH - 29, 7, false, true); p.ops.push(`0.45 G 0.5 w ${x.toFixed(1)} ${(y - PH - 26.6).toFixed(1)} m ${(x + lb).toFixed(1)} ${(y - PH - 26.6).toFixed(1)} l S`);
+      txt(eur(l.prix), x + lb + 4, y - PH - 29, 8.5, true); txt(`Stock ${l.stock ?? ""}`, x + CW, y - PH - 29, 7, true, false, true);
+      txt(pdfCouper(String(l.detail || "").replace(/ ×/g, "×").replace(/ · /g, "  "), 6.5, false, CW - 1), x, y - PH - 38, 6.5, false);
+    });
+    y -= CH;
   }
   if (!p) { nouvelle(); txt("Aucune référence.", M, y - 20, 10); }
-  pages.forEach((pg, n) => pg.ops.push(`0.45 g BT /F1 7.5 Tf ${W - M - 50} 20 Td (Page ${n + 1} / ${pages.length}) Tj ET`));
+  pages.forEach((pg, n) => pg.ops.push(`0.45 g BT /F1 7 Tf ${W - M - 46} 16 Td (Page ${n + 1} / ${pages.length}) Tj ET`));
   // 3. écriture du fichier
   const imgs = [...images.values()].filter(x => x.nom), morceaux = [], pos = []; let taille = 0, num = 0;
   const ecrire = o => { const b = typeof o === "string" ? pdfOctets(o) : o; morceaux.push(b); taille += b.length; };
