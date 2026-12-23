@@ -14982,6 +14982,8 @@ function remBxLignes() {
   return (R.bxProp?.lignes || []).filter(l => !l.refusee && (!B.mag || B.stock?.[l.reference] > 0) && (!B.pct || Number(l.propose) === Number(B.pct))
     && (!q || `${l.reference} ${l.designation || ""} ${l.marque || ""}`.toLowerCase().includes(q)));
 }
+const REM_ASSIMILES = [["TOULOUSE", "Toulouse"], ["BORDEAUX", "Bordeaux"]];   // succursales classées « franchise » dans le portail : mêmes remises que les succursales
+const REM_AUTRE_FASTMAG = ["TOULOUSE", "BORDEAUX", "FKLILLE2"];   // magasins tenus sur un autre Fastmag : fichier à part
 const remBxEstAff = code => !!code && AFF.magasins.some(m => m.code === code);
 const remBxPct = (l, code = remBx().mag) => remBxEstAff(code) ? remPctAff(l.propose) : Number(l.propose);
 const remBxQte = l => { const B = remBx(); return B.mag ? Number(B.stock?.[l.reference] || 0) : Number(l.stock_succ || 0) + Number(l.stock_aff || 0); };
@@ -15002,7 +15004,7 @@ function remDessinerBx() {
   const z = document.getElementById("rem-bx"), R = remEtat(), B = remBx(), d = R.bxProp; if (!z || !d) return;
   const G = remBxGroupes(), n = G.reduce((t, [, L]) => t + L.length, 0), pieces = G.reduce((t, [, L]) => t + L.reduce((u, l) => u + remBxQte(l), 0), 0);
   const pcts = [...new Set((d.lignes || []).map(l => Number(l.propose)))].sort((a, b) => b - a), opt = (v, l, sel) => `<option value="${echapperHTML(v)}" ${sel ? "selected" : ""}>${echapperHTML(l)}</option>`;
-  const mags = [...R.suivi.map(m => [m.code, m.nom]), ...AFF.magasins.map(m => [m.code, (m.nom || m.code) + " (affilié)"])];
+  const mags = [...R.suivi.map(m => [m.code, m.nom]), ...REM_ASSIMILES, ...AFF.magasins.map(m => [m.code, (m.nom || m.code) + " (affilié)"])];
   z.innerHTML = `<h2>Boxing day en photos</h2>
     <div class="pil-aide"><b>Essai.</b> Ce sont les propositions du jeu de règles Boxing day, calculées sur ${pilNb(d.jours)} jours. Rien n'est appliqué tant que vous n'avez pas validé dans « Propositions à valider ». Choisissez un magasin pour ne voir que les références qu'il a en stock. Chez un affilié, la remise affichée est limitée à −30 %.</div>
     <div class="dash-ligne"><select aria-label="Magasin" onchange="remBxMag(this.value)">${opt("", "Tous les magasins", !B.mag)}${mags.map(([c, l]) => opt(c, l, B.mag === c)).join("")}</select>
@@ -15021,7 +15023,7 @@ function remBxMarque(el) {
 }
 async function remBxPdf(btn) {
   const R = remEtat(), B = remBx(), L = remBxLignes(), etat = document.getElementById("rem-bx-etat"); if (!B.mag || !L.length) return;
-  const nom = [...R.suivi, ...AFF.magasins].find(m => m.code === B.mag)?.nom || B.mag;
+  const nom = [...R.suivi, ...REM_ASSIMILES.map(([code, nom]) => ({ code, nom })), ...AFF.magasins].find(m => m.code === B.mag)?.nom || B.mag;
   btn.disabled = true;
   try {
     const r = await pdfListeRemises({ titre: `Boxing day · ${nom}`, fichier: `BOXING_DAY_${B.mag}_${affIso(new Date()).replace(/-/g, "")}.pdf`,
@@ -15035,7 +15037,7 @@ async function remBxPdf(btn) {
 /* Un PDF par magasin (succursales puis affiliés), rangés dans un zip. Les filtres remise et recherche s'appliquent ; un magasin sans référence en stock est sauté. */
 async function remBxZip(btn) {
   const R = remEtat(), B = remBx(), q = B.q.trim().toLowerCase(), jour = affIso(new Date()), tag = jour.replace(/-/g, "");
-  const mags = [...R.suivi.map(m => [m.code, m.nom || m.code]), ...AFF.magasins.map(m => [m.code, m.nom || m.code])];
+  const mags = [...R.suivi.map(m => [m.code, m.nom || m.code]), ...REM_ASSIMILES, ...AFF.magasins.map(m => [m.code, m.nom || m.code])];
   const base = (R.bxProp?.lignes || []).filter(l => !l.refusee && (!B.pct || Number(l.propose) === Number(B.pct)) && (!q || `${l.reference} ${l.designation || ""} ${l.marque || ""}`.toLowerCase().includes(q)));
   if (!mags.length || !base.length) return;
   if (!confirm(`Préparer ${mags.length} PDF (un par magasin, en trois parties : textile, chaussures, accessoires) dans un zip ? Cela prend quelques minutes : laissez cette page ouverte.`)) return;
@@ -15274,8 +15276,40 @@ function remDessinerListe() {
   z.innerHTML = `<h2>Remises en cours et à venir</h2>
     ${R.message ? `<div class="pil-aide" role="status">${R.message}</div>` : ""}
     <div class="dash-ligne"><input type="search" aria-label="Chercher une remise" placeholder="Référence, produit, marque, magasin" value="${echapperHTML(R.q)}" oninput="remEtat().q = this.value; remTable()" style="width:280px;max-width:100%">
-      <button class="puce-claire" id="rem-retirer" onclick="remRetirer(this)"></button><button class="puce-claire" onclick="remExporter()">Exporter en Excel</button></div><div id="rem-table"></div>`;
+      <button class="puce-claire" id="rem-retirer" onclick="remRetirer(this)"></button><button class="puce-claire" onclick="remExporter()">Exporter en Excel</button></div>
+    <details class="pil-aide" style="margin:10px 0" ${R.fmOuvert ? "open" : ""} ontoggle="remEtat().fmOuvert = this.open"><summary><b>Fichiers Fastmag des prix soldés (PRIXSOLDES)</b></summary>
+      <p>Une ligne par magasin, référence, couleur et taille, avec le prix soldé. Les remises posées ci-dessous (en cours et à venir) sont reprises pour les succursales, Toulouse et Bordeaux. Deux fichiers dans un zip : le Fastmag principal, et à part Toulouse, Bordeaux et Lillenium. Les affiliés n'y figurent pas.</p>
+      <div class="dash-ligne"><label>Date de fin <input type="date" id="rem-fm-au" value="${echapperHTML(R.fmAu || "")}" onchange="remEtat().fmAu = this.value"></label>
+        <label>Libellé <input type="text" id="rem-fm-lib" maxlength="40" value="${echapperHTML(R.fmLib ?? "BOXING DAY 26")}" onchange="remEtat().fmLib = this.value" style="width:170px"></label>
+        <label><input type="checkbox" id="rem-fm-stock" ${R.fmStock === false ? "" : "checked"} onchange="remEtat().fmStock = this.checked"> Seulement les références en stock dans le magasin</label>
+        <button class="puce-claire forte" onclick="remFastmag(this)">Préparer les fichiers</button></div>
+      <div role="status" id="rem-fm-etat"></div></details><div id="rem-table"></div>`;
   remTable();
+}
+/* Fichiers PRIXSOLDES pour Fastmag : un appel par magasin, puis deux fichiers (Fastmag principal ; Toulouse, Bordeaux et Lillenium). Lecture seule. */
+async function remFastmag(btn) {
+  const R = remEtat(), au = document.getElementById("rem-fm-au").value, lib = document.getElementById("rem-fm-lib").value.trim(), stock = document.getElementById("rem-fm-stock").checked;
+  const dire = t => { const e = document.getElementById("rem-fm-etat"); if (e) e.innerHTML = t; };
+  if (!au) return dire("Indiquez la date de fin."); if (!lib) return dire("Indiquez le libellé.");
+  if (/[^\x20-\x7e]/.test(lib)) return dire("Libellé sans accent ni caractère spécial, pour éviter tout problème d'encodage à l'import.");
+  const mags = [...R.suivi.map(m => [m.code, m.nom || m.code]), ...REM_ASSIMILES], blocs = { principal: [], autre: [] }, bilan = []; let lignes = 0;
+  btn.disabled = true;
+  try {
+    for (let i = 0; i < mags.length; i++) {
+      dire(`Magasin ${i + 1} / ${mags.length} · ${echapperHTML(mags[i][1])}…`);
+      const r = await api("/rest/v1/rpc/remises_fastmag", { corps: { p_magasin: mags[i][0], p_au: au, p_libelle: lib, p_stock: stock } });
+      if (!r || !r.lignes) { bilan.push(`${mags[i][1]} : aucune ligne`); continue; }
+      blocs[REM_AUTRE_FASTMAG.includes(mags[i][0]) ? "autre" : "principal"].push(r.texte); lignes += Number(r.lignes); bilan.push(`${mags[i][1]} : ${pilNb(r.references)} réf., ${pilNb(r.lignes)} lignes`);
+    }
+    if (!lignes) return dire("Aucune ligne : aucune remise posée pour ces magasins sur la période.");
+    const d = new Date(), z = (n, l = 2) => String(n).padStart(l, "0"), nom = `PRIXSOLDES_${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}${z(d.getMilliseconds(), 3)}.txt`;
+    const latin1 = t => { const o = new Uint8Array(t.length); for (let k = 0; k < t.length; k++) { const c = t.charCodeAt(k); o[k] = c <= 0xFF ? c : 0x3F; } return o; };
+    const fichiers = [["FASTMAG_PRINCIPAL", blocs.principal], ["FASTMAG_TOULOUSE_BORDEAUX_LILLENIUM", blocs.autre]].filter(([, b]) => b.length).map(([dos, b]) => ({ nom: `${dos}/${nom}`, octets: latin1(b.join("\r\n") + "\r\n") }));
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([zipperStore(fichiers)], { type: "application/zip" })), download: nom.replace(/\.txt$/, ".zip") });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    dire(`<b>${pilNb(lignes)} lignes</b> dans ${fichiers.length} fichier${fichiers.length > 1 ? "s" : ""}.<br>${bilan.map(echapperHTML).join("<br>")}`);
+  } catch (e) { dire(`<b style="color:var(--pil-rouge)">Fichier impossible : ${remErr(e)}</b>`); }
+  finally { btn.disabled = false; }
 }
 function remTable() {
   const z = document.getElementById("rem-table"), R = remEtat(), L = remFiltrees(), vues = R.voirTout ? L : L.slice(0, 60), auj = affIso(new Date()); if (!z) return;
