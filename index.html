@@ -15278,10 +15278,10 @@ function remDessinerListe() {
     <div class="dash-ligne"><input type="search" aria-label="Chercher une remise" placeholder="Référence, produit, marque, magasin" value="${echapperHTML(R.q)}" oninput="remEtat().q = this.value; remTable()" style="width:280px;max-width:100%">
       <button class="puce-claire" id="rem-retirer" onclick="remRetirer(this)"></button><button class="puce-claire" onclick="remExporter()">Exporter en Excel</button></div>
     <details class="pil-aide" style="margin:10px 0" ${R.fmOuvert ? "open" : ""} ontoggle="remEtat().fmOuvert = this.open"><summary><b>Fichiers Fastmag des prix soldés (PRIXSOLDES)</b></summary>
-      <p>Une ligne par magasin, référence, couleur et taille, avec le prix soldé. Les remises posées ci-dessous (en cours et à venir) sont reprises pour les succursales, Toulouse et Bordeaux. Deux fichiers dans un zip : le Fastmag principal, et à part Toulouse, Bordeaux et Lillenium. Les affiliés n'y figurent pas.</p>
+      <p>Une ligne par magasin, référence, couleur et taille, avec le prix soldé. Les remises posées ci-dessous (en cours et à venir) sont reprises pour les succursales, Toulouse et Bordeaux : les mêmes références pour tous les magasins, sauf si vous cochez la case du stock. Deux fichiers dans un zip : le Fastmag principal, et à part Toulouse, Bordeaux et Lillenium. Les affiliés n'y figurent pas.</p>
       <div class="dash-ligne"><label>Date de fin <input type="date" id="rem-fm-au" value="${echapperHTML(R.fmAu || "")}" onchange="remEtat().fmAu = this.value"></label>
-        <label>Libellé <input type="text" id="rem-fm-lib" maxlength="40" value="${echapperHTML(R.fmLib ?? "BOXING DAY 26")}" onchange="remEtat().fmLib = this.value" style="width:170px"></label>
-        <label><input type="checkbox" id="rem-fm-stock" ${R.fmStock === false ? "" : "checked"} onchange="remEtat().fmStock = this.checked"> Seulement les références en stock dans le magasin</label>
+        <label>Libellé <input type="text" id="rem-fm-lib" maxlength="40" value="${echapperHTML(R.fmLib ?? "VP 2027")}" onchange="remEtat().fmLib = this.value" style="width:170px"></label>
+        <label><input type="checkbox" id="rem-fm-stock" ${R.fmStock ? "checked" : ""} onchange="remEtat().fmStock = this.checked"> Seulement les références en stock dans le magasin</label>
         <button class="puce-claire forte" onclick="remFastmag(this)">Préparer les fichiers</button></div>
       <div role="status" id="rem-fm-etat"></div></details><div id="rem-table"></div>`;
   remTable();
@@ -15336,6 +15336,14 @@ function remExporter() {
     lignes: [["Référence", "Marque", "Désignation", "Prix de base", "Prix autorisé", "Remise %", "Du", "Au", "Magasins", "Note"],
       ...L.map(l => [l.reference, l.marque || "", l.designation || "", l.base ?? "", l.prix_autorise, l.remise_pct ?? "", affJour(l.du), affSansFin(l.au) ? "" : affJour(l.au), remNoms(l), l.note || ""])] }]);
 }
+async function remResumeTest(btn) {
+  const jour = document.getElementById("rem-resume-jour").value, etat = document.getElementById("rem-resume-etat"); if (!jour) return;
+  btn.disabled = true; etat.textContent = " Envoi…";
+  try { const r = await api("/functions/v1/alertes-succursales", { corps: { resume: true, jour } });
+    etat.innerHTML = r.envoye ? ` Envoyé à votre adresse : <b>${pilNb(r.ventes)}</b> vente${r.ventes > 1 ? "s" : ""} signalée${r.ventes > 1 ? "s" : ""}, ${affEur(r.ecart)} d'écart.` : ` Rien n'est parti (${echapperHTML(r.motif || r.erreur || "")}).`; }
+  catch (e) { etat.innerHTML = ` <b style="color:var(--pil-rouge)">Envoi impossible : ${remErr(e)}</b>`; }
+  btn.disabled = false;
+}
 function remDessinerMails() {
   const z = document.getElementById("rem-mails"), R = remEtat(), p = remSemaine(); if (!z) return;
   const actifs = R.suivi.filter(m => m.actif).length;
@@ -15343,6 +15351,9 @@ function remDessinerMails() {
     <div class="pil-aide">Un mail par magasin quand une nouvelle vente passe sous le prix autorisé. Il part le soir une fois les ventes du jour reçues, sinon le lendemain matin. <b>${actifs ? `${actifs} magasin${actifs > 1 ? "s activés" : " activé"}.` : "Aucun magasin activé : rien ne part."}</b>
       N'y figurent pas : les retours, les « DIVERS », les articles offerts sur un ticket d'au moins 100 € et les remises validées dans le Pilotage. « À signaler » compte les ventes du ${affJour(p.du)} au ${affJour(p.au)} avec la liste actuelle.</div>
     ${R.msgMail ? `<div class="pil-aide" role="status">${R.msgMail}</div>` : ""}
+    <div class="pil-aide"><b>Résumé de tous les magasins.</b> Un seul mail avec le total par magasin et les plus gros écarts de la journée choisie. En essai, il n'est envoyé qu'à votre adresse.
+      <div class="dash-ligne" style="margin-top:8px"><label>Journée <input type="date" id="rem-resume-jour" value="${echapperHTML(R.resumeJour || affIso(new Date()))}" onchange="remEtat().resumeJour = this.value"></label>
+        <button class="puce-claire forte" onclick="remResumeTest(this)">M'envoyer le résumé (essai)</button><span role="status" id="rem-resume-etat"></span></div></div>
     <div style="overflow-x:auto"><table class="pil-table"><thead><tr><th>Magasin</th><th class="num">À signaler</th><th class="num">Écart TTC</th><th>Destinataires</th><th>En copie</th><th>À partir du</th><th>Mails</th><th></th></tr></thead><tbody>
     ${R.suivi.map((m, i) => `<tr><td><b>${echapperHTML(m.nom)}</b>${m.outlet ? "<br>outlet" : ""}</td><td class="num">${Number(m.lignes) ? `<a href="javascript:void 0" onclick="remVoir(${i})" style="color:var(--pil-accent)">${pilNb(m.lignes)}</a>` : "0"}</td><td class="num">${affEur(m.ecart)}</td>
       <td><input type="text" id="rem-d-${i}" aria-label="Destinataires ${echapperHTML(m.nom)}" value="${echapperHTML(m.destinataires.join(", "))}" placeholder="adresse@…" style="width:200px"></td>
