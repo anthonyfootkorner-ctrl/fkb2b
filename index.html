@@ -13652,10 +13652,11 @@ function pdfImage(url) {
     im.src = url + (url.includes("?") ? "&" : "?") + "width=140";
   });
 }
+const PDF_PHOTOS = new Map();   // photos déjà converties, pour ne pas les recharger d'un PDF à l'autre
 async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = () => {}) {
   // 1. photos, dix à la fois
   const urls = [...new Set(lignes.map(l => l.photo).filter(Boolean))], images = new Map(); let fait = 0, i = 0;
-  await Promise.all(Array.from({ length: 10 }, async () => { while (i < urls.length) { const u = urls[i++]; const im = await pdfImage(u); if (im) images.set(u, im); suivi(++fait, urls.length); } }));
+  await Promise.all(Array.from({ length: 10 }, async () => { while (i < urls.length) { const u = urls[i++]; let im = PDF_PHOTOS.get(u); if (im === undefined) { im = await pdfImage(u); PDF_PHOTOS.set(u, im); } if (im) images.set(u, { ...im }); suivi(++fait, urls.length); } }));
   // 2. mise en page : A4, une bande par marque, puis des cartes à 5 par ligne (photo, remise, nom, référence, prix, stock)
   const L = lignes.map(l => ({ ...l, univers: universProduit(l) })).sort((a, b) => UNIVERS.indexOf(a.univers) - UNIVERS.indexOf(b.univers) || String(a.marque || "").localeCompare(String(b.marque || ""), "fr") || saisonRang(b.saison) - saisonRang(a.saison) || Number(b.stock) - Number(a.stock) || Number(b.pct) - Number(a.pct) || String(a.reference).localeCompare(String(b.reference)));
   const W = 595, H = 842, M = 28, COLS = 5, G = 7, CW = (W - 2 * M - G * (COLS - 1)) / COLS, PH = 75, CH = PH + 45, HM = 20, BAS = M + 10, pages = []; let p = null, y = 0;
@@ -15003,7 +15004,8 @@ function remDessinerBx() {
       <select aria-label="Remise" onchange="remBx().pct = this.value; remDessinerBx()">${opt("", "Toutes les remises", !B.pct)}${pcts.map(p => opt(String(p), `−${p} %`, String(B.pct) === String(p))).join("")}</select>
       <input type="search" placeholder="Référence, produit, marque" value="${echapperHTML(B.q)}" onchange="remBx().q = this.value; remDessinerBx()" style="min-width:220px">
       <button class="puce-claire" onclick="remBxTout(true)">Tout ouvrir</button><button class="puce-claire" onclick="remBxTout(false)">Tout fermer</button>
-      <button class="puce-claire forte" onclick="remBxPdf(this)" ${B.mag && n && !B.charge ? "" : "disabled style=\"opacity:.45\""} title="Choisissez un magasin">PDF du magasin</button></div>
+      <button class="puce-claire forte" onclick="remBxPdf(this)" ${B.mag && n && !B.charge ? "" : "disabled style=\"opacity:.45\""} title="Choisissez un magasin">PDF du magasin</button>
+      <button class="puce-claire" onclick="remBxZip(this)" ${d.lignes?.length && !B.charge ? "" : "disabled"} title="Un PDF par magasin, dans un seul fichier zip">Zip : un PDF par magasin</button></div>
     <div class="pil-aide" role="status" id="rem-bx-etat">${B.charge ? "Chargement du stock du magasin…" : `<b>${pilNb(n)}</b> référence${n > 1 ? "s" : ""} dans <b>${pilNb(G.length)}</b> marque${G.length > 1 ? "s" : ""}, ${pilNb(pieces)} pièces ${B.mag ? "dans ce magasin" : "en magasin"}.`}</div>
     ${B.charge ? "" : G.map(([m, L], i) => `<details class="bx-marque" data-i="${i}" ${B.ouverts.has(m) ? "open" : ""} ontoggle="remBxMarque(this)"><summary><b>${echapperHTML(m)}</b><span>${pilNb(L.length)} référence${L.length > 1 ? "s" : ""} · ${pilNb(L.reduce((u, l) => u + remBxQte(l), 0))} pièces</span></summary>
       <div class="bx-grille">${B.ouverts.has(m) ? remBxCartes(L) : ""}</div></details>`).join("") || `<div class="pil-vide">Aucune référence.</div>`}`;
@@ -15024,6 +15026,33 @@ async function remBxPdf(btn) {
     if (etat) etat.textContent = `PDF téléchargé : ${r.pages} pages.`;
   } catch (e) { alert("PDF impossible : " + (e.message || e)); }
   btn.disabled = false;
+}
+/* Un PDF par magasin (succursales puis affiliés), rangés dans un zip. Les filtres remise et recherche s'appliquent ; un magasin sans référence en stock est sauté. */
+async function remBxZip(btn) {
+  const R = remEtat(), B = remBx(), q = B.q.trim().toLowerCase(), jour = affIso(new Date()), tag = jour.replace(/-/g, "");
+  const mags = [...R.suivi.map(m => [m.code, m.nom || m.code]), ...AFF.magasins.map(m => [m.code, m.nom || m.code])];
+  const base = (R.bxProp?.lignes || []).filter(l => !l.refusee && (!B.pct || Number(l.propose) === Number(B.pct)) && (!q || `${l.reference} ${l.designation || ""} ${l.marque || ""}`.toLowerCase().includes(q)));
+  if (!mags.length || !base.length) return;
+  if (!confirm(`Préparer ${mags.length} PDF (un par magasin) dans un zip ? Cela prend quelques minutes : laissez cette page ouverte.`)) return;
+  const dire = t => { const e = document.getElementById("rem-bx-etat"); if (e) e.textContent = t; };
+  const fichiers = [], vides = [], rates = []; btn.disabled = true;
+  try {
+    for (let i = 0; i < mags.length; i++) {
+      const [code, nom] = mags[i], ou = `Magasin ${i + 1} / ${mags.length} · ${nom}`; dire(`${ou} : stock…`);
+      let stock; try { stock = await api("/rest/v1/rpc/remises_stock_magasin", { corps: { p_magasin: code } }) || {}; } catch { rates.push(nom); continue; }
+      const L = base.filter(l => stock[l.reference] > 0); if (!L.length) { vides.push(nom); continue; }
+      const r = await pdfListeRemises({ titre: `Boxing day · ${nom}`, sousTitre: `PROPOSITIONS NON VALIDÉES · ${L.length} références en stock · édité le ${affJour(jour)}`,
+        lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: Number(stock[l.reference]), saison: l.saison, famille: l.famille, rayon: l.rayon, detail: "", photo: l.photo })) },
+        (f, t) => dire(`${ou} : photos ${f} / ${t}…`));
+      fichiers.push({ nom: `BOXING_DAY_${String(nom).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_").toUpperCase()}_${tag}.pdf`, octets: new Uint8Array(await r.blob.arrayBuffer()) });
+    }
+    if (!fichiers.length) { dire("Aucun PDF : aucun magasin n'a de référence en stock."); return; }
+    dire("Assemblage du zip…"); await new Promise(f => setTimeout(f, 30));
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([zipperStore(fichiers)], { type: "application/zip" })), download: `BOXING_DAY_MAGASINS_${tag}.zip` });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    dire(`Zip téléchargé : ${fichiers.length} PDF.${vides.length ? ` Sans référence en stock : ${vides.join(", ")}.` : ""}${rates.length ? ` Stock illisible : ${rates.join(", ")}.` : ""}`);
+  } catch (e) { alert("Zip impossible : " + (e.message || e)); }
+  finally { btn.disabled = false; }
 }
 function remBxTout(ouvrir) { const B = remBx(); B.ouverts = new Set(ouvrir ? remBxGroupes().map(g => g[0]) : []); remDessinerBx(); }
 async function remBxMag(code) {
