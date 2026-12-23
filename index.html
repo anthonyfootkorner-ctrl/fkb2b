@@ -13663,13 +13663,13 @@ async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = ()
   const eur = n => n == null ? "" : Number(n).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
   const txt = (t, x, yy, taille, gras, ton, droite) => { const s = String(t ?? ""); if (!s) return 0; const lg = pdfLargeur(s, taille, gras), xx = droite ? x - lg : x;
     p.ops.push(`${ton === "o" ? "1 0.35 0 rg" : ton === "b" ? "1 g" : ton ? "0.45 g" : "0 g"} BT /${gras ? "F2" : "F1"} ${taille} Tf ${xx.toFixed(1)} ${yy.toFixed(1)} Td (${pdfTexte(s)}) Tj ET`); return lg; };
-  const nouvelle = () => { p = { ops: [], images: new Set() }; pages.push(p); y = H - M;
+  const nouvelle = () => { p = { ops: [], images: new Set(), univers }; pages.push(p); y = H - M;
     txt(titre, M, y - 11, 12, true); txt(sousTitre, M, y - 23, 8, false, true); y -= 32; };
   const bande = (m, n, suite) => { p.ops.push(`0.92 g ${M} ${(y - HM + 4).toFixed(1)} ${W - 2 * M} ${HM - 6} re f`); txt(m + (suite ? " (suite)" : ""), M + 6, y - HM + 8.5, 9.5, true);
     txt(`${n} référence${n > 1 ? "s" : ""}`, W - M - 6, y - HM + 8.5, 7.5, false, true, true); y -= HM; };
   // une partie par univers (textile, chaussures, accessoires), chacune sur une nouvelle page, puis une bande par marque
-  const G2 = new Map(); for (const l of L) { const m = l.univers + "\u0000" + (l.marque || "Sans marque"); if (!G2.has(m)) G2.set(m, []); G2.get(m).push(l); }
   let univers = null;
+  const G2 = new Map(); for (const l of L) { const m = l.univers + "\u0000" + (l.marque || "Sans marque"); if (!G2.has(m)) G2.set(m, []); G2.get(m).push(l); }
   for (const [cle, T] of G2) {
     const [u, m] = cle.split("\u0000");
     if (u !== univers) { univers = u; nouvelle(); const n = L.filter(x => x.univers === u).length;
@@ -13695,7 +13695,10 @@ async function pdfListeRemises({ titre, sousTitre, fichier, lignes }, suivi = ()
     y -= CH;
   }
   if (!p) { nouvelle(); txt("Aucune référence.", M, y - 20, 10); }
-  pages.forEach((pg, n) => pg.ops.push(`0.45 g BT /F1 7 Tf ${W - M - 46} 16 Td (Page ${n + 1} / ${pages.length}) Tj ET`));
+  // repères : la partie en cours en haut à droite de chaque page, et le sommaire des parties en bas
+  const sommaire = UNIVERS.map(u => { const k = pages.findIndex(pg => pg.univers === u); return k < 0 ? "" : `${u} : page ${k + 1}`; }).filter(Boolean).join("   ·   ");
+  pages.forEach((pg, n) => { p = pg; if (pg.univers) txt(pg.univers.toUpperCase(), W - M, H - M - 11, 12, true, "o", true); if (pg.univers) txt(sommaire, M, 16, 7, false, true);
+    pg.ops.push(`0.45 g BT /F1 7 Tf ${W - M - 46} 16 Td (Page ${n + 1} / ${pages.length}) Tj ET`); });
   // 3. écriture du fichier
   const imgs = [...images.values()].filter(x => x.nom), morceaux = [], pos = []; let taille = 0, num = 0;
   const ecrire = o => { const b = typeof o === "string" ? pdfOctets(o) : o; morceaux.push(b); taille += b.length; };
@@ -15005,7 +15008,7 @@ function remDessinerBx() {
       <input type="search" placeholder="Référence, produit, marque" value="${echapperHTML(B.q)}" onchange="remBx().q = this.value; remDessinerBx()" style="min-width:220px">
       <button class="puce-claire" onclick="remBxTout(true)">Tout ouvrir</button><button class="puce-claire" onclick="remBxTout(false)">Tout fermer</button>
       <button class="puce-claire forte" onclick="remBxPdf(this)" ${B.mag && n && !B.charge ? "" : "disabled style=\"opacity:.45\""} title="Choisissez un magasin">PDF du magasin</button>
-      <button class="puce-claire" onclick="remBxZip(this)" ${d.lignes?.length && !B.charge ? "" : "disabled"} title="Un dossier par magasin : un PDF textile, un PDF chaussures, un PDF accessoires">Zip : PDF de tous les magasins</button></div>
+      <button class="puce-claire" onclick="remBxZip(this)" ${d.lignes?.length && !B.charge ? "" : "disabled"} title="Un PDF par magasin, en trois parties : textile, chaussures, accessoires">Zip : un PDF par magasin</button></div>
     <div class="pil-aide" role="status" id="rem-bx-etat">${B.charge ? "Chargement du stock du magasin…" : `<b>${pilNb(n)}</b> référence${n > 1 ? "s" : ""} dans <b>${pilNb(G.length)}</b> marque${G.length > 1 ? "s" : ""}, ${pilNb(pieces)} pièces ${B.mag ? "dans ce magasin" : "en magasin"}.`}</div>
     ${B.charge ? "" : G.map(([m, L], i) => `<details class="bx-marque" data-i="${i}" ${B.ouverts.has(m) ? "open" : ""} ontoggle="remBxMarque(this)"><summary><b>${echapperHTML(m)}</b><span>${pilNb(L.length)} référence${L.length > 1 ? "s" : ""} · ${pilNb(L.reduce((u, l) => u + remBxQte(l), 0))} pièces</span></summary>
       <div class="bx-grille">${B.ouverts.has(m) ? remBxCartes(L) : ""}</div></details>`).join("") || `<div class="pil-vide">Aucune référence.</div>`}`;
@@ -15033,7 +15036,7 @@ async function remBxZip(btn) {
   const mags = [...R.suivi.map(m => [m.code, m.nom || m.code]), ...AFF.magasins.map(m => [m.code, m.nom || m.code])];
   const base = (R.bxProp?.lignes || []).filter(l => !l.refusee && (!B.pct || Number(l.propose) === Number(B.pct)) && (!q || `${l.reference} ${l.designation || ""} ${l.marque || ""}`.toLowerCase().includes(q)));
   if (!mags.length || !base.length) return;
-  if (!confirm(`Préparer les PDF de ${mags.length} magasins (textile, chaussures et accessoires séparés) dans un zip ? Cela prend quelques minutes : laissez cette page ouverte.`)) return;
+  if (!confirm(`Préparer ${mags.length} PDF (un par magasin, en trois parties : textile, chaussures, accessoires) dans un zip ? Cela prend quelques minutes : laissez cette page ouverte.`)) return;
   const dire = t => { const e = document.getElementById("rem-bx-etat"); if (e) e.textContent = t; };
   const fichiers = [], vides = [], rates = []; btn.disabled = true;
   try {
@@ -15041,14 +15044,10 @@ async function remBxZip(btn) {
       const [code, nom] = mags[i], ou = `Magasin ${i + 1} / ${mags.length} · ${nom}`; dire(`${ou} : stock…`);
       let stock; try { stock = await api("/rest/v1/rpc/remises_stock_magasin", { corps: { p_magasin: code } }) || {}; } catch { rates.push(nom); continue; }
       const L = base.filter(l => stock[l.reference] > 0); if (!L.length) { vides.push(nom); continue; }
-      const dossier = String(nom).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_").toUpperCase();
-      for (const u of UNIVERS) {   // un PDF par univers : textile, chaussures, accessoires
-        const T = L.filter(l => universProduit(l) === u); if (!T.length) continue;
-        const r = await pdfListeRemises({ titre: `Boxing day · ${nom} · ${u}`, sousTitre: `PROPOSITIONS NON VALIDÉES · ${T.length} références en stock · édité le ${affJour(jour)}`,
-          lignes: T.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: Number(stock[l.reference]), saison: l.saison, famille: l.famille, rayon: l.rayon, detail: "", photo: l.photo })) },
-          (f, t) => dire(`${ou} · ${u} : photos ${f} / ${t}…`));
-        fichiers.push({ nom: `${dossier}/BOXING_DAY_${dossier}_${u.toUpperCase()}_${tag}.pdf`, octets: new Uint8Array(await r.blob.arrayBuffer()) });
-      }
+      const r = await pdfListeRemises({ titre: `Boxing day · ${nom}`, sousTitre: `PROPOSITIONS NON VALIDÉES · ${L.length} références en stock · édité le ${affJour(jour)}`,
+        lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: Number(stock[l.reference]), saison: l.saison, famille: l.famille, rayon: l.rayon, detail: "", photo: l.photo })) },
+        (f, t) => dire(`${ou} : photos ${f} / ${t}…`));
+      fichiers.push({ nom: `BOXING_DAY_${String(nom).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_").toUpperCase()}_${tag}.pdf`, octets: new Uint8Array(await r.blob.arrayBuffer()) });
     }
     if (!fichiers.length) { dire("Aucun PDF : aucun magasin n'a de référence en stock."); return; }
     dire("Assemblage du zip…"); await new Promise(f => setTimeout(f, 30));
