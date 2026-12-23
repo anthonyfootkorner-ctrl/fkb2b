@@ -14954,7 +14954,16 @@ function remEtat() {
   return REM;
 }
 const remErr = e => echapperHTML((e.donnees?.erreur || e.donnees?.message || e.message || "").slice(0, 240));
-function remSemaine() { const a = new Date(), b = new Date(); a.setDate(a.getDate() - 1); b.setDate(b.getDate() - 7); return { du: affIso(b), au: affIso(a) }; }
+function remSemaine() {   // période du suivi : celle choisie à l'écran, sinon les 7 derniers jours jusqu'à hier
+  const R = remEtat(); if (R.suiviDu && R.suiviAu && R.suiviDu <= R.suiviAu) return { du: R.suiviDu, au: R.suiviAu };
+  const a = new Date(), b = new Date(); a.setDate(a.getDate() - 1); b.setDate(b.getDate() - 7); return { du: affIso(b), au: affIso(a) };
+}
+function remPeriode(du, au) {
+  const R = remEtat(), j = n => { const d = new Date(); d.setDate(d.getDate() - n); return affIso(d); };
+  if (du === "auj") { du = au = j(0); } else if (du === "hier") { du = au = j(1); } else if (du === "7j") { du = j(7); au = j(1); } else if (du === "30j") { du = j(30); au = j(1); }
+  if (!du || !au) return; if (du > au) [du, au] = [au, du];
+  R.suiviDu = du; R.suiviAu = au; R.detail = null; remCharger();
+}
 const REM_SOUS = [["propositions", "Propositions à valider"], ["boxing", "Boxing day en photos"], ["saisie", "Saisir ou importer"], ["encours", "Remises en cours"], ["mails", "Mails des succursales"]];
 function remSous(c) { remGarder(); const R = remEtat(); R.sous = c; R.detail = null; R.message = ""; R.msgMail = ""; R.msgProp = ""; remCharger(); }
 async function remCharger() {
@@ -15351,6 +15360,12 @@ function remDessinerMails() {
     <div class="pil-aide">Un mail par magasin quand une nouvelle vente passe sous le prix autorisé. Il part le soir une fois les ventes du jour reçues, sinon le lendemain matin. <b>${actifs ? `${actifs} magasin${actifs > 1 ? "s activés" : " activé"}.` : "Aucun magasin activé : rien ne part."}</b>
       N'y figurent pas : les retours, les « DIVERS », les articles offerts sur un ticket d'au moins 100 € et les remises validées dans le Pilotage. « À signaler » compte les ventes du ${affJour(p.du)} au ${affJour(p.au)} avec la liste actuelle.</div>
     ${R.msgMail ? `<div class="pil-aide" role="status">${R.msgMail}</div>` : ""}
+    <div class="dash-ligne" style="margin:10px 0"><span class="compte-produits" style="margin:0">Ventes contrôlées</span>
+      <label>du <input type="date" id="rem-suivi-du" value="${p.du}" onchange="remPeriode(this.value, document.getElementById('rem-suivi-au').value)"></label>
+      <label>au <input type="date" id="rem-suivi-au" value="${p.au}" onchange="remPeriode(document.getElementById('rem-suivi-du').value, this.value)"></label>
+      <button class="puce-claire" onclick="remPeriode('auj')">Aujourd'hui</button><button class="puce-claire" onclick="remPeriode('hier')">Hier</button>
+      <button class="puce-claire" onclick="remPeriode('7j')">7 derniers jours</button><button class="puce-claire" onclick="remPeriode('30j')">30 derniers jours</button>
+      <span style="color:var(--pil-doux)">Total : <b>${pilNb(R.suivi.reduce((t, m) => t + Number(m.lignes || 0), 0))}</b> vente(s) à signaler, <b>${affEur(R.suivi.reduce((t, m) => t + Number(m.ecart || 0), 0))}</b> d'écart.</span></div>
     <div class="pil-aide"><b>Résumé de tous les magasins.</b> Un seul mail avec le total par magasin et les plus gros écarts de la journée choisie. En essai, il n'est envoyé qu'à votre adresse.
       <div class="dash-ligne" style="margin-top:8px"><label>Journée <input type="date" id="rem-resume-jour" value="${echapperHTML(R.resumeJour || affIso(new Date()))}" onchange="remEtat().resumeJour = this.value"></label>
         <button class="puce-claire forte" onclick="remResumeTest(this)">M'envoyer le résumé (essai)</button><span role="status" id="rem-resume-etat"></span></div></div>
