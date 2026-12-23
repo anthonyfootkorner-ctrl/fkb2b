@@ -14982,6 +14982,8 @@ function remBxLignes() {
   return (R.bxProp?.lignes || []).filter(l => !l.refusee && (!B.mag || B.stock?.[l.reference] > 0) && (!B.pct || Number(l.propose) === Number(B.pct))
     && (!q || `${l.reference} ${l.designation || ""} ${l.marque || ""}`.toLowerCase().includes(q)));
 }
+const remBxEstAff = code => !!code && AFF.magasins.some(m => m.code === code);
+const remBxPct = (l, code = remBx().mag) => remBxEstAff(code) ? remPctAff(l.propose) : Number(l.propose);
 const remBxQte = l => { const B = remBx(); return B.mag ? Number(B.stock?.[l.reference] || 0) : Number(l.stock_succ || 0) + Number(l.stock_aff || 0); };
 function remBxGroupes() {
   const G = new Map();
@@ -14991,7 +14993,7 @@ function remBxGroupes() {
 }
 function remBxCartes(L) {
   const B = remBx();
-  return L.map(l => { const base = Number(l.base || 0), pct = Number(l.propose);
+  return L.map(l => { const base = Number(l.base || 0), pct = remBxPct(l);
     return `<div class="bx-carte"><div class="bx-photo">${l.photo ? `<img loading="lazy" src="${echapperHTML(l.photo)}" alt="">` : ""}<span class="bx-pct">−${pct} %</span></div>
       <b>${echapperHTML(l.designation || l.reference)}</b><i>${echapperHTML(l.reference)} · ${echapperHTML(saisonNom(l.saison))}</i>
       <span><s>${affEur(base)}</s> <b>${affEur(Math.round(base * (100 - pct)) / 100)}</b></span><i>${B.mag ? "Stock du magasin" : "Stock magasins"} : ${pilNb(remBxQte(l))}</i></div>`; }).join("");
@@ -15002,7 +15004,7 @@ function remDessinerBx() {
   const pcts = [...new Set((d.lignes || []).map(l => Number(l.propose)))].sort((a, b) => b - a), opt = (v, l, sel) => `<option value="${echapperHTML(v)}" ${sel ? "selected" : ""}>${echapperHTML(l)}</option>`;
   const mags = [...R.suivi.map(m => [m.code, m.nom]), ...AFF.magasins.map(m => [m.code, (m.nom || m.code) + " (affilié)"])];
   z.innerHTML = `<h2>Boxing day en photos</h2>
-    <div class="pil-aide"><b>Essai.</b> Ce sont les propositions du jeu de règles Boxing day, calculées sur ${pilNb(d.jours)} jours. Rien n'est appliqué tant que vous n'avez pas validé dans « Propositions à valider ». Choisissez un magasin pour ne voir que les références qu'il a en stock.</div>
+    <div class="pil-aide"><b>Essai.</b> Ce sont les propositions du jeu de règles Boxing day, calculées sur ${pilNb(d.jours)} jours. Rien n'est appliqué tant que vous n'avez pas validé dans « Propositions à valider ». Choisissez un magasin pour ne voir que les références qu'il a en stock. Chez un affilié, la remise affichée est limitée à −30 %.</div>
     <div class="dash-ligne"><select aria-label="Magasin" onchange="remBxMag(this.value)">${opt("", "Tous les magasins", !B.mag)}${mags.map(([c, l]) => opt(c, l, B.mag === c)).join("")}</select>
       <select aria-label="Remise" onchange="remBx().pct = this.value; remDessinerBx()">${opt("", "Toutes les remises", !B.pct)}${pcts.map(p => opt(String(p), `−${p} %`, String(B.pct) === String(p))).join("")}</select>
       <input type="search" placeholder="Référence, produit, marque" value="${echapperHTML(B.q)}" onchange="remBx().q = this.value; remDessinerBx()" style="min-width:220px">
@@ -15024,7 +15026,7 @@ async function remBxPdf(btn) {
   try {
     const r = await pdfListeRemises({ titre: `Boxing day · ${nom}`, fichier: `BOXING_DAY_${B.mag}_${affIso(new Date()).replace(/-/g, "")}.pdf`,
       sousTitre: `PROPOSITIONS NON VALIDÉES · ${L.length} références en stock · édité le ${affJour(affIso(new Date()))}`,
-      lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: remBxQte(l), saison: l.saison, famille: l.famille, rayon: l.rayon, detail: "", photo: l.photo })) },
+      lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - remBxPct(l))) / 100, pct: remBxPct(l), stock: remBxQte(l), saison: l.saison, famille: l.famille, rayon: l.rayon, detail: "", photo: l.photo })) },
       (f, t) => { if (etat) etat.textContent = `Préparation du PDF : photos ${f} / ${t}…`; });
     if (etat) etat.textContent = `PDF téléchargé : ${r.pages} pages.`;
   } catch (e) { alert("PDF impossible : " + (e.message || e)); }
@@ -15045,7 +15047,7 @@ async function remBxZip(btn) {
       let stock; try { stock = await api("/rest/v1/rpc/remises_stock_magasin", { corps: { p_magasin: code } }) || {}; } catch { rates.push(nom); continue; }
       const L = base.filter(l => stock[l.reference] > 0); if (!L.length) { vides.push(nom); continue; }
       const r = await pdfListeRemises({ titre: `Boxing day · ${nom}`, sousTitre: `PROPOSITIONS NON VALIDÉES · ${L.length} références en stock · édité le ${affJour(jour)}`,
-        lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - Number(l.propose))) / 100, pct: l.propose, stock: Number(stock[l.reference]), saison: l.saison, famille: l.famille, rayon: l.rayon, detail: "", photo: l.photo })) },
+        lignes: L.map(l => ({ marque: l.marque, designation: l.designation, reference: l.reference, base: l.base, prix: Math.round(Number(l.base) * (100 - remBxPct(l, code))) / 100, pct: remBxPct(l, code), stock: Number(stock[l.reference]), saison: l.saison, famille: l.famille, rayon: l.rayon, detail: "", photo: l.photo })) },
         (f, t) => dire(`${ou} : photos ${f} / ${t}…`));
       fichiers.push({ nom: `BOXING_DAY_${String(nom).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_").toUpperCase()}_${tag}.pdf`, octets: new Uint8Array(await r.blob.arrayBuffer()) });
     }
@@ -15102,7 +15104,9 @@ function remAideBoxing(d) {
 }
 const REM_SENS = { nouvelle: "Nouvelles", hausse: "Hausses", baisse: "Baisses", refusee: "Refusées" };
 const remPct = l => { const p = remEtat().pcts.get(l.reference); return p == null ? Number(l.propose) : p; };
-const remPerte = l => l.max_aff != null && remPct(l) > Number(l.max_aff) && remEtat().aff.size > 0;
+const REM_MAX_AFF = 30;   // chez un affilié, une proposition validée est plafonnée à 30 % (la base applique la même règle)
+const remPctAff = p => Math.min(Number(p), REM_MAX_AFF);
+const remPerte = l => l.max_aff != null && remPctAff(remPct(l)) > Number(l.max_aff) && remEtat().aff.size > 0;
 function remProps() {
   const R = remEtat(), q = R.pq.trim().toLowerCase();
   return (R.prop?.lignes || []).filter(l => (R.sens === "refusee" ? l.refusee : !l.refusee && (!R.sens || l.sens === R.sens)) && (!R.regle || l.regle === R.regle) && (!R.marque || l.marque === R.marque)
@@ -15127,7 +15131,7 @@ function remDessinerProp() {
       <input type="search" aria-label="Chercher une proposition" placeholder="Référence, produit, saison" value="${echapperHTML(R.pq)}" oninput="remEtat().pq = this.value; remEtat().pn = 60; remPropTable()" style="width:240px;max-width:100%">
       <button class="puce-claire" onclick="remPropExporter()">Exporter en Excel</button></div>
     <h3>Appliquer à</h3>${remMagasins()}
-    ${R.aff.size ? `<div class="pil-aide"><b>Chez un affilié, la remise change le montant facturé</b> : Footkorner touche 65 % du prix remisé. « À perte » signale les produits qui passeraient sous notre prix d'achat chez un affilié qui les a en stock.</div>` : ""}
+    ${R.aff.size ? `<div class="pil-aide"><b>Chez un affilié, la remise change le montant facturé</b> : Footkorner touche 65 % du prix remisé. <b>Chez les affiliés, la remise est limitée à −30 %</b> : une proposition plus forte y est posée à −30 %. « À perte » signale les produits qui passeraient sous notre prix d'achat chez un affilié qui les a en stock.</div>` : ""}
     <div class="dash-ligne" id="rem-prop-barre" style="align-items:center"></div><div id="rem-prop-table"></div>`;
   remPropTable();
 }
@@ -15176,8 +15180,8 @@ async function remValider(bouton) {
   const R = remEtat(), S = R.prop.lignes.filter(l => R.pc.has(l.reference)); if (!S.length) return;
   if (!R.toutes && !R.succ.size && !R.aff.size) { alert("Choisissez au moins un magasin."); return; }
   if (!R.pdu || (R.pau && R.pau < R.pdu)) { alert("Les dates ne sont pas valables."); return; }
-  const zero = S.filter(l => remPct(l) === 0).length, perte = S.filter(remPerte).length, pose = S.length - zero;
-  if (!confirm(`${pose ? `Poser ${pilNb(pose)} remise${pose > 1 ? "s" : ""}` : ""}${pose && zero ? " et en " : zero ? "En " : ""}${zero ? `arrêter ${pilNb(zero)} ce soir` : ""} pour ${remOu()} ?\n\n${pose ? `Du ${affJour(R.pdu)} ${R.pau ? "au " + affJour(R.pau) : "sans date de fin"}.` : ""}${perte ? `\n\nAttention : ${pilNb(perte)} produit${perte > 1 ? "s" : ""} sous notre prix d'achat chez un affilié.` : ""}`)) return;
+  const zero = S.filter(l => remPct(l) === 0).length, perte = S.filter(remPerte).length, pose = S.length - zero, plaf = R.aff.size ? S.filter(l => remPct(l) > REM_MAX_AFF).length : 0;
+  if (!confirm(`${pose ? `Poser ${pilNb(pose)} remise${pose > 1 ? "s" : ""}` : ""}${pose && zero ? " et en " : zero ? "En " : ""}${zero ? `arrêter ${pilNb(zero)} ce soir` : ""} pour ${remOu()} ?\n\n${pose ? `Du ${affJour(R.pdu)} ${R.pau ? "au " + affJour(R.pau) : "sans date de fin"}.` : ""}${perte ? `\n\nAttention : ${pilNb(perte)} produit${perte > 1 ? "s" : ""} sous notre prix d'achat chez un affilié.` : ""}${plaf ? `\n\nChez les affiliés, ${pilNb(plaf)} remise${plaf > 1 ? "s seront ramenées" : " sera ramenée"} à −${REM_MAX_AFF} %.` : ""}`)) return;
   bouton.disabled = true;
   const t = { posees: 0, arretees: 0, rejets: [] }; let fait = 0;
   try {
@@ -15186,7 +15190,7 @@ async function remValider(bouton) {
       const lot = S.slice(i, i + 400), r = await api("/rest/v1/rpc/remises_valider", { corps: { p_rows: lot.map(l => ({ reference: l.reference, pct: remPct(l), couv: l.couv })), p_toutes_succ: R.toutes, p_succ: [...R.succ], p_affilies: [...R.aff], p_du: R.pdu, p_au: R.pau || null } });
       t.posees += Number(r.posees || 0); t.arretees += Number(r.arretees || 0); t.rejets.push(...(r.rejets || [])); fait += lot.length;
     }
-    R.msgProp = `<b>${pilNb(t.posees)} remise${t.posees > 1 ? "s posées" : " posée"}</b>${t.arretees ? `, ${pilNb(t.arretees)} arrêtée(s) ce soir` : ""} pour ${remOu()}.${t.rejets.length ? ` ${t.rejets.length} refusée(s) : ` + t.rejets.slice(0, 10).map(x => `${echapperHTML(x.reference || "?")} (${echapperHTML(x.motif || "")})`).join(", ") : ""}`;
+    R.msgProp = `<b>${pilNb(t.posees)} remise${t.posees > 1 ? "s posées" : " posée"}</b>${t.arretees ? `, ${pilNb(t.arretees)} arrêtée(s) ce soir` : ""} pour ${remOu()}.${plaf ? ` Chez les affiliés, ${pilNb(plaf)} ramenée(s) à −${REM_MAX_AFF} %.` : ""}${t.rejets.length ? ` ${t.rejets.length} refusée(s) : ` + t.rejets.slice(0, 10).map(x => `${echapperHTML(x.reference || "?")} (${echapperHTML(x.motif || "")})`).join(", ") : ""}`;
   } catch (e) { R.msgProp = `<b style="color:var(--pil-rouge)">Arrêt après ${pilNb(fait)} produit(s) sur ${pilNb(S.length)} : ${remErr(e)}</b>`; }
   R.prop = null; R.pc.clear(); R.pcts.clear(); AFF.promos = null; AFF.dec = null;
   await remCharger();
